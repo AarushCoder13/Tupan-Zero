@@ -9,17 +9,14 @@ export const runtime = 'nodejs';
 // Returns cached educational video if present, or reports availability status
 export async function POST(req: Request) {
   try {
-    if (!(await requireStudent(req))) {
-      return NextResponse.json({ error: 'Please sign in to use this learning feature.' }, { status: 401 });
-    }
-
-    const { grade, stream, subject, chapter, topic, language = 'English' } = await req.json();
+    const { grade, stream, subject, chapter, topic, language = 'English', board = 'CBSE' } = await req.json();
 
     if (!grade || !subject || !chapter || !topic) {
       return NextResponse.json({ error: 'Provide class, subject, chapter and topic.' }, { status: 400 });
     }
 
     const cacheKey = computeVideoCacheKey({
+      board,
       grade: Number(grade),
       stream,
       subject,

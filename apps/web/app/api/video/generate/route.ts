@@ -18,13 +18,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Please sign in to use this learning feature.' }, { status: 401 });
     }
 
-    const { grade, stream, subject, chapter, topic, language = 'English' } = await req.json();
+    const { grade, stream, subject, chapter, topic, language = 'English', board = 'CBSE' } = await req.json();
 
     if (![8, 9, 10, 11, 12].includes(Number(grade)) || !subject || !chapter || !topic) {
       return NextResponse.json({ error: 'Provide class (8–12), subject, chapter and topic.' }, { status: 400 });
     }
 
     const cacheKey = computeVideoCacheKey({
+      board,
       grade: Number(grade),
       stream,
       subject,
@@ -139,6 +140,7 @@ export async function POST(req: Request) {
 
     // 2. Generate video scenes via Tupan Video Generation Engine
     const lessonPayload = await getOrGenerateVideoLesson({
+      board,
       grade: Number(grade),
       stream,
       subject,

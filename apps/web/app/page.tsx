@@ -1221,6 +1221,12 @@ export default function Home() {
     <div className="tupan-app">
       <div className="tupan-shell">
         {/* SIDEBAR NAVIGATION (Matching Tuto PW Clean Navigation) */}
+        {mobileMenuOpen && (
+          <div
+            className="sidebar-backdrop"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+        )}
         <aside className={`tupan-sidebar ${mobileMenuOpen ? 'open' : ''}`}>
           <div
             className="brand-header"
@@ -1575,7 +1581,7 @@ export default function Home() {
 
             <div className="topbar-right">
               <button
-                className="doubt-shortcut-btn"
+                className="doubt-shortcut-btn desktop-only-btn"
                 onClick={() => setCreateLectureModalOpen(true)}
                 style={{
                   background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)',

@@ -420,53 +420,68 @@ export default function AiTeacherVideoPlayer({
     >
       {/* Top HUD Header */}
       <div
+        className="video-hud-header"
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '14px 20px',
+          padding: '10px 16px',
           background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(15, 23, 42, 0.6) 100%)',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           zIndex: 10,
+          flexWrap: 'wrap',
+          gap: '8px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 auto' }}>
           <div
             style={{
               background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)',
               color: '#FFFFFF',
-              padding: '4px 10px',
-              borderRadius: '8px',
-              fontSize: '11px',
+              padding: '3px 8px',
+              borderRadius: '6px',
+              fontSize: '10px',
               fontWeight: 800,
               letterSpacing: '0.5px',
               textTransform: 'uppercase',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '5px',
+              flexShrink: 0,
             }}
           >
             <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10B981' }} />
-            AI Video Lecture
+            AI Video
           </div>
-          <span style={{ fontSize: '13px', fontWeight: 600, color: '#E2E8F0' }}>
+          <span
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              color: '#E2E8F0',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              maxWidth: '220px',
+            }}
+            title={`Class ${grade} ${subject} • ${topic}`}
+          >
             Class {grade} {subject} • {topic}
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           {lessonVideo?.isCached && (
             <span
               style={{
-                fontSize: '11px',
+                fontSize: '10px',
                 color: '#10B981',
                 background: 'rgba(16, 185, 129, 0.15)',
-                padding: '3px 8px',
+                padding: '2px 6px',
                 borderRadius: '6px',
                 border: '1px solid rgba(16, 185, 129, 0.3)',
               }}
             >
-              ⚡ Instant Cached
+              ⚡ Cached
             </span>
           )}
           {onAskDoubt && (
@@ -477,19 +492,36 @@ export default function AiTeacherVideoPlayer({
                 border: '1px solid #7C3AED',
                 color: '#DDD6FE',
                 borderRadius: '8px',
-                padding: '5px 12px',
-                fontSize: '12px',
+                padding: '4px 10px',
+                fontSize: '11px',
                 fontWeight: 600,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '6px',
-                transition: 'all 0.2s',
+                gap: '4px',
               }}
             >
-              <span>💬</span> Ask AI Doubt
+              <span>💬</span> Doubt
             </button>
           )}
+          <button
+            onClick={toggleFullscreen}
+            style={{
+              background: 'rgba(255, 255, 255, 0.08)',
+              border: '1px solid rgba(255, 255, 255, 0.15)',
+              color: '#FFFFFF',
+              borderRadius: '8px',
+              padding: '4px 8px',
+              fontSize: '12px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          >
+            {isFullscreen ? '⤓' : '⤢'}
+          </button>
         </div>
       </div>
 
@@ -879,80 +911,212 @@ export default function AiTeacherVideoPlayer({
       {lessonVideo && (
         <div
           style={{
-            padding: '12px 20px',
+            padding: '10px 14px',
             background: '#0B0F19',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+            flexDirection: 'column',
+            gap: '10px',
             borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-            flexWrap: 'wrap',
-            gap: '12px',
           }}
         >
-          {/* Left: Play / Pause, Timestamps, Scene Nav */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <button
-              onClick={togglePlay}
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '50%',
-                background: '#7C3AED',
-                border: 'none',
-                color: '#FFFFFF',
-                fontSize: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                boxShadow: '0 4px 12px rgba(124, 58, 237, 0.4)',
-              }}
-            >
-              {isPlaying ? '❚❚' : '▶'}
-            </button>
+          {/* Main Action Bar (Playback + Settings) */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+            }}
+          >
+            {/* Left: Play / Pause, Scene Nav, Timestamps */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                onClick={togglePlay}
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  minWidth: '38px',
+                  borderRadius: '50%',
+                  background: '#7C3AED',
+                  border: 'none',
+                  color: '#FFFFFF',
+                  fontSize: '15px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 12px rgba(124, 58, 237, 0.4)',
+                }}
+              >
+                {isPlaying ? '❚❚' : '▶'}
+              </button>
 
-            {/* Prev / Next Scene buttons */}
-            <div style={{ display: 'flex', gap: '4px' }}>
-              <button
-                onClick={() => jumpToScene(Math.max(0, currentSceneIdx - 1))}
-                disabled={currentSceneIdx === 0}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  border: 'none',
-                  color: currentSceneIdx === 0 ? '#475569' : '#FFFFFF',
-                  borderRadius: '6px',
-                  padding: '6px 10px',
-                  fontSize: '11px',
-                  cursor: currentSceneIdx === 0 ? 'not-allowed' : 'pointer',
-                }}
-              >
-                ⏮ Prev Scene
-              </button>
-              <button
-                onClick={() => jumpToScene(Math.min(scenes.length - 1, currentSceneIdx + 1))}
-                disabled={currentSceneIdx === scenes.length - 1}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  border: 'none',
-                  color: currentSceneIdx === scenes.length - 1 ? '#475569' : '#FFFFFF',
-                  borderRadius: '6px',
-                  padding: '6px 10px',
-                  fontSize: '11px',
-                  cursor: currentSceneIdx === scenes.length - 1 ? 'not-allowed' : 'pointer',
-                }}
-              >
-                Next Scene ⏭
-              </button>
+              {/* Prev / Next Scene buttons */}
+              <div style={{ display: 'flex', gap: '4px' }}>
+                <button
+                  onClick={() => jumpToScene(Math.max(0, currentSceneIdx - 1))}
+                  disabled={currentSceneIdx === 0}
+                  title="Previous Scene"
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    border: 'none',
+                    color: currentSceneIdx === 0 ? '#475569' : '#FFFFFF',
+                    borderRadius: '6px',
+                    padding: '6px 8px',
+                    fontSize: '11px',
+                    cursor: currentSceneIdx === 0 ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  ⏮
+                </button>
+                <button
+                  onClick={() => jumpToScene(Math.min(scenes.length - 1, currentSceneIdx + 1))}
+                  disabled={currentSceneIdx === scenes.length - 1}
+                  title="Next Scene"
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    border: 'none',
+                    color: currentSceneIdx === scenes.length - 1 ? '#475569' : '#FFFFFF',
+                    borderRadius: '6px',
+                    padding: '6px 8px',
+                    fontSize: '11px',
+                    cursor: currentSceneIdx === scenes.length - 1 ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  ⏭
+                </button>
+              </div>
+
+              {/* Time Indicator */}
+              <div style={{ fontSize: '12px', color: '#94A3B8', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                <span style={{ color: '#F1F5F9', fontWeight: 700 }}>{formatTime(totalElapsed)}</span> / {formatTime(totalDuration)}
+              </div>
             </div>
 
-            {/* Time Indicator */}
-            <div style={{ fontSize: '13px', color: '#94A3B8', fontFamily: 'monospace' }}>
-              <span style={{ color: '#F1F5F9', fontWeight: 700 }}>{formatTime(totalElapsed)}</span> / {formatTime(totalDuration)}
+            {/* Right: Speed, Subtitles, Language, Voice Doubt, Fullscreen */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {/* Speed Selector */}
+              <select
+                value={playbackSpeed}
+                onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  color: '#E2E8F0',
+                  borderRadius: '6px',
+                  padding: '4px 6px',
+                  fontSize: '11px',
+                  cursor: 'pointer',
+                }}
+              >
+                <option value={0.75}>0.75x</option>
+                <option value={1}>1.0x</option>
+                <option value={1.25}>1.25x</option>
+                <option value={1.5}>1.5x</option>
+                <option value={2}>2.0x</option>
+              </select>
+
+              {/* Subtitles Toggle */}
+              <button
+                onClick={() => setSubtitlesEnabled(!subtitlesEnabled)}
+                style={{
+                  background: subtitlesEnabled ? 'rgba(124, 58, 237, 0.3)' : 'rgba(255, 255, 255, 0.08)',
+                  border: subtitlesEnabled ? '1px solid #7C3AED' : 'none',
+                  color: subtitlesEnabled ? '#DDD6FE' : '#64748B',
+                  borderRadius: '6px',
+                  padding: '4px 7px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                CC
+              </button>
+
+              {/* Language Toggle (English / Hindi) */}
+              <button
+                onClick={() => {
+                  const nextLang = subtitleLanguage === 'English' ? 'Hindi' : 'English';
+                  setSubtitleLanguage(nextLang);
+                  if (isPlaying && activeScene) {
+                    playSceneNarration(activeScene);
+                  }
+                }}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: 'none',
+                  color: '#CBD5E1',
+                  borderRadius: '6px',
+                  padding: '4px 7px',
+                  fontSize: '11px',
+                  cursor: 'pointer',
+                }}
+              >
+                {subtitleLanguage === 'English' ? 'EN' : 'HI'}
+              </button>
+
+              {/* Voice Mic Doubt Button */}
+              <button
+                onClick={startVoiceDoubt}
+                title="Speak your doubt into the mic - Professor Tupan answers by voice"
+                style={{
+                  background: 'linear-gradient(135deg, #7C3AED 0%, #4338CA 100%)',
+                  border: 'none',
+                  color: '#FFFFFF',
+                  borderRadius: '6px',
+                  padding: '5px 9px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(124, 58, 237, 0.4)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <span>🎙️</span>
+                <span>Ask Doubt</span>
+              </button>
+
+              {/* Fullscreen Toggle */}
+              <button
+                onClick={toggleFullscreen}
+                title={isFullscreen ? 'Exit Fullscreen' : 'Watch in Fullscreen'}
+                style={{
+                  background: isFullscreen ? '#4F46E5' : 'rgba(255, 255, 255, 0.08)',
+                  border: 'none',
+                  color: '#FFFFFF',
+                  borderRadius: '6px',
+                  padding: '5px 9px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <span>{isFullscreen ? '✕' : '⛶'}</span>
+                <span>{isFullscreen ? 'Exit' : 'Full'}</span>
+              </button>
             </div>
           </div>
 
-          {/* Center: Scene Stepper Pills */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflowX: 'auto', maxWidth: '340px' }}>
+          {/* Row 2: Scene Stepper Pills (Scrollable horizontally) */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              overflowX: 'auto',
+              width: '100%',
+              paddingBottom: '2px',
+              scrollbarWidth: 'none',
+            }}
+          >
             {scenes.map((sc, i) => (
               <button
                 key={sc.id}
@@ -961,125 +1125,18 @@ export default function AiTeacherVideoPlayer({
                   background: currentSceneIdx === i ? '#7C3AED' : 'rgba(255, 255, 255, 0.06)',
                   border: 'none',
                   color: currentSceneIdx === i ? '#FFFFFF' : '#94A3B8',
-                  padding: '4px 8px',
+                  padding: '4px 9px',
                   borderRadius: '6px',
                   fontSize: '11px',
                   fontWeight: currentSceneIdx === i ? 700 : 500,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 {i + 1}. {sc.title.split(' ')[0]}
               </button>
             ))}
-          </div>
-
-          {/* Right: Speed, Subtitles, Language, Fullscreen */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            {/* Speed Selector */}
-            <select
-              value={playbackSpeed}
-              onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
-              style={{
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                color: '#E2E8F0',
-                borderRadius: '6px',
-                padding: '4px 8px',
-                fontSize: '11px',
-                cursor: 'pointer',
-              }}
-            >
-              <option value={0.75}>0.75x</option>
-              <option value={1}>1.0x</option>
-              <option value={1.25}>1.25x</option>
-              <option value={1.5}>1.5x</option>
-              <option value={2}>2.0x</option>
-            </select>
-
-            {/* Subtitles Toggle */}
-            <button
-              onClick={() => setSubtitlesEnabled(!subtitlesEnabled)}
-              style={{
-                background: subtitlesEnabled ? 'rgba(124, 58, 237, 0.3)' : 'rgba(255, 255, 255, 0.08)',
-                border: subtitlesEnabled ? '1px solid #7C3AED' : 'none',
-                color: subtitlesEnabled ? '#DDD6FE' : '#64748B',
-                borderRadius: '6px',
-                padding: '4px 8px',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              CC
-            </button>
-
-            {/* Language Toggle (English / Hindi) */}
-            <button
-              onClick={() => {
-                const nextLang = subtitleLanguage === 'English' ? 'Hindi' : 'English';
-                setSubtitleLanguage(nextLang);
-                if (isPlaying && activeScene) {
-                  playSceneNarration(activeScene);
-                }
-              }}
-              style={{
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: 'none',
-                color: '#CBD5E1',
-                borderRadius: '6px',
-                padding: '4px 8px',
-                fontSize: '11px',
-                cursor: 'pointer',
-              }}
-            >
-              {subtitleLanguage === 'English' ? 'EN 🇬🇧' : 'HI 🇮🇳'}
-            </button>
-
-            {/* Voice Mic Doubt Button */}
-            <button
-              onClick={startVoiceDoubt}
-              title="Speak your doubt into the mic - Professor Tupan answers by voice"
-              style={{
-                background: 'linear-gradient(135deg, #7C3AED 0%, #4338CA 100%)',
-                border: 'none',
-                color: '#FFFFFF',
-                borderRadius: '8px',
-                padding: '5px 12px',
-                fontSize: '12px',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px',
-                cursor: 'pointer',
-                boxShadow: '0 2px 8px rgba(124, 58, 237, 0.4)',
-              }}
-            >
-              <span>🎙️</span>
-              <span>Ask Doubt (Voice)</span>
-            </button>
-
-            {/* Fullscreen Toggle */}
-            <button
-              onClick={toggleFullscreen}
-              title={isFullscreen ? 'Exit Fullscreen' : 'Watch in Fullscreen'}
-              style={{
-                background: isFullscreen ? '#4F46E5' : 'rgba(255, 255, 255, 0.08)',
-                border: 'none',
-                color: '#FFFFFF',
-                borderRadius: '8px',
-                padding: '5px 12px',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <span>{isFullscreen ? '✕' : '⛶'}</span>
-              <span>{isFullscreen ? 'Exit' : 'Full Screen'}</span>
-            </button>
           </div>
         </div>
       )}

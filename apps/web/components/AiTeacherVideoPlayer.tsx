@@ -562,29 +562,9 @@ export default function AiTeacherVideoPlayer({
         </div>
       ) : (
         // Active Interactive Presentation Stage
-        <div
-          className="video-stage-grid"
-          style={{
-            position: 'relative',
-            minHeight: '460px',
-            background: '#090D16',
-            display: 'grid',
-            gridTemplateColumns: '1fr 280px',
-            overflow: 'hidden',
-          }}
-        >
+        <div className="video-stage-grid">
           {/* Left: Interactive Educational Blackboard / Visual Board */}
-          <div
-            style={{
-              padding: '24px 28px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              background: 'radial-gradient(circle at 10% 20%, #131929 0%, #090D16 100%)',
-              position: 'relative',
-              borderRight: '1px solid rgba(255, 255, 255, 0.06)',
-            }}
-          >
+          <div className="video-blackboard-panel">
             {/* Scene Badge & Headline */}
             <div>
               <div
@@ -796,25 +776,9 @@ export default function AiTeacherVideoPlayer({
           </div>
 
           {/* Right: Consistent 3D Animated AI Teacher Character Rig */}
-          <div
-            style={{
-              background: 'linear-gradient(180deg, #101626 0%, #0B0F19 100%)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              padding: '20px 14px 10px',
-              position: 'relative',
-            }}
-          >
+          <div className="video-teacher-rig-panel">
             {/* Teacher Badge */}
-            <div
-              style={{
-                position: 'absolute',
-                top: '14px',
-                textAlign: 'center',
-              }}
-            >
+            <div className="teacher-badge-box">
               <div style={{ fontSize: '13px', fontWeight: 700, color: '#FFFFFF' }}>
                 {DEFAULT_TEACHER.displayName}
               </div>
@@ -844,7 +808,7 @@ export default function AiTeacherVideoPlayer({
             </div>
 
             {/* Character SVG with Gestures, Blinking, and Mouth Sync */}
-            <div style={{ width: '220px', height: '270px' }}>
+            <div className="teacher-character-box">
               <TeacherCharacterSVG
                 gesture={teacherGesture}
                 isTalking={isTalking}
@@ -854,20 +818,7 @@ export default function AiTeacherVideoPlayer({
             </div>
 
             {/* Uniform Branding Pill */}
-            <div
-              style={{
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                borderRadius: '8px',
-                padding: '4px 10px',
-                fontSize: '10px',
-                color: '#94A3B8',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                marginTop: '6px',
-              }}
-            >
+            <div className="teacher-branding-pill">
               <img src="/logo.png" alt="Tupan Zero" style={{ width: '14px', height: '14px', borderRadius: '4px', objectFit: 'cover' }} /> Tupan Zero AI Studio
             </div>
           </div>

@@ -2088,6 +2088,8 @@ export default function Home() {
                   alignItems: 'center',
                   gap: '8px',
                   overflowX: 'auto',
+                  WebkitOverflowScrolling: 'touch',
+                  maxWidth: '100%',
                   padding: '12px 0 16px',
                   marginBottom: '16px',
                   borderBottom: '1px solid #E2E8F0',

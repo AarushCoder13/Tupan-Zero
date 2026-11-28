@@ -248,9 +248,10 @@ export default function StudentLoginPage({
           width: '100%',
           maxWidth: '1060px',
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-          gap: '32px',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+          gap: '24px',
           alignItems: 'center',
+          boxSizing: 'border-box',
         }}
       >
         {/* LEFT COLUMN: HERO & BRANDING */}

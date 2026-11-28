@@ -2918,3 +2918,239 @@ body {
   height: calc(100vh - 120px) !important;
 }
 
+/* ==========================================================================
+   VIDEO PLAYER LAYOUT & MOBILE RESPONSIVE ADAPTATION
+   ========================================================================== */
+
+.tupan-video-player-container {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.video-stage-grid {
+  position: relative;
+  min-height: 460px;
+  background: #090D16;
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  overflow: hidden;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.video-blackboard-panel {
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  justifyContent: space-between;
+  background: radial-gradient(circle at 10% 20%, #131929 0%, #090D16 100%);
+  position: relative;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.video-teacher-rig-panel {
+  background: linear-gradient(180deg, #101626 0%, #0B0F19 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justifyContent: flex-end;
+  padding: 20px 14px 10px;
+  position: relative;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.teacher-badge-box {
+  position: absolute;
+  top: 14px;
+  text-align: center;
+}
+
+.teacher-character-box {
+  width: 220px;
+  height: 270px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.teacher-branding-pill {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 10px;
+  color: #94A3B8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* ==========================================================================
+   COMPREHENSIVE MOBILE VIEWPORT CONTAINMENT & ANTI-SQUEEZE (<= 768px)
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  /* Prevent horizontal blowout */
+  html, body {
+    overflow-x: hidden !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    position: relative !important;
+  }
+
+  .tupan-app,
+  .tupan-shell,
+  .main-wrapper {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    min-width: 0 !important;
+  }
+
+  .view-container {
+    padding: 14px 12px 40px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Video Player Mobile Layout: Stack blackboard & teacher vertically */
+  .video-stage-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .video-blackboard-panel {
+    width: 100% !important;
+    padding: 16px 14px !important;
+    border-right: none !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    min-height: 280px !important;
+  }
+
+  .video-blackboard-panel h2 {
+    font-size: 17px !important;
+    line-height: 1.35 !important;
+    margin-bottom: 12px !important;
+  }
+
+  .video-teacher-rig-panel {
+    width: 100% !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 10px 16px !important;
+    background: #0E1424 !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+  }
+
+  .teacher-badge-box {
+    position: static !important;
+    text-align: left !important;
+    flex: 1 !important;
+  }
+
+  .teacher-character-box {
+    width: 105px !important;
+    height: 130px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .teacher-branding-pill {
+    display: none !important;
+  }
+
+  /* Lesson top bar and cluster on phones */
+  .lesson-top-bar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    align-items: center !important;
+  }
+
+  .lesson-chapter-title {
+    font-size: 13px !important;
+    order: -1 !important;
+    width: 100% !important;
+    margin-bottom: 4px !important;
+  }
+
+  .lesson-nav-cluster {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    padding: 10px !important;
+  }
+
+  .lesson-nav-btn {
+    flex: 1 1 45% !important;
+    justify-content: center !important;
+    font-size: 12px !important;
+    padding: 7px 10px !important;
+  }
+
+  .bookmark-toggle-btn {
+    font-size: 11px !important;
+    padding: 6px 10px !important;
+  }
+
+  .lesson-timer-pill {
+    font-size: 11px !important;
+    padding: 6px 10px !important;
+  }
+
+  /* Top bar elements on phone */
+  .topbar-header {
+    padding: 0 12px !important;
+    height: 58px !important;
+  }
+
+  .topbar-class-dropdown {
+    font-size: 12px !important;
+    padding: 6px 8px !important;
+  }
+
+  .topbar-class-dropdown .stream-badge {
+    display: none !important;
+  }
+
+  .topbar-search-btn {
+    font-size: 12px !important;
+    padding: 6px 10px !important;
+    min-width: 0 !important;
+  }
+
+  .topbar-search-btn span:nth-child(2) {
+    display: inline-block !important;
+    max-width: 130px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  .search-shortcut-tag {
+    display: none !important;
+  }
+
+  /* Grids */
+  .course-catalog-grid,
+  .chapter-card-grid,
+  .dashboard-grid,
+  .stats-summary-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Modals */
+  .modal-overlay {
+    padding: 10px !important;
+  }
+}
+
+

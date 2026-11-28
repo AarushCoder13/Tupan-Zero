@@ -54,9 +54,10 @@ export default function AiTeacherVideoPlayer({
   const [isRotatedLandscape, setIsRotatedLandscape] = useState<boolean>(false);
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
 
-  // Player Container Ref
+  // Player Container & Audio Refs
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const speechRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const scenes = lessonVideo?.scenes || [];
   const activeScene: VideoScene | undefined = scenes[currentSceneIdx];
@@ -133,8 +134,40 @@ export default function AiTeacherVideoPlayer({
     }
   }, []);
 
-  // Stop Web Speech
+  // Web Speech Fallback Engine
+  const fallbackWebSpeech = useCallback(
+    (text: string, lang: 'en' | 'hi') => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = playbackSpeed * 0.95;
+        utterance.pitch = 1.0;
+        utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
+        utterance.onstart = () => setIsTalking(true);
+        utterance.onend = () => setIsTalking(false);
+        utterance.onerror = () => setIsTalking(false);
+        speechRef.current = utterance;
+        (window as any).__tupanUtterance = utterance;
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+        window.speechSynthesis.speak(utterance);
+      } catch (e) {
+        console.log('Web speech fallback error:', e);
+      }
+    },
+    [playbackSpeed]
+  );
+
+  // Stop both HTML5 Audio & Web Speech
   const stopSpeech = useCallback(() => {
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      } catch {}
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -143,13 +176,10 @@ export default function AiTeacherVideoPlayer({
     setIsTalking(false);
   }, []);
 
-  // Play Speech Narration for current scene (mobile-optimized with resume & language fallback)
+  // Play Narration for current scene: Universal HTML5 Audio (Mobile/APK guaranteed) + Web Speech fallback
   const playSceneNarration = useCallback(
     (scene: VideoScene) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window) || !voiceEnabled) return;
-      try {
-        window.speechSynthesis.cancel();
-      } catch {}
+      if (typeof window === 'undefined' || !voiceEnabled) return;
 
       const rawText =
         (subtitleLanguage === 'Hindi' && scene.narrationHindi
@@ -160,83 +190,46 @@ export default function AiTeacherVideoPlayer({
 
       if (!rawText.trim()) return;
 
-      const utterance = new SpeechSynthesisUtterance(rawText);
-      utterance.rate = playbackSpeed * 0.95; // Calm, clear teacher pacing
-      utterance.pitch = 1.0;
+      stopSpeech();
 
-      // Detect available voices on this device
-      let chosenLang = subtitleLanguage === 'Hindi' ? 'hi-IN' : 'en-US';
+      const langCode = subtitleLanguage === 'Hindi' ? 'hi' : 'en';
+      const cleanText = rawText.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+
+      // 1. Primary Engine: Universal HTML5 Audio stream (works 100% in all Android APKs, WebViews, iOS, Desktop)
       try {
-        const voices = window.speechSynthesis.getVoices();
-        if (voices && voices.length > 0) {
-          if (subtitleLanguage === 'Hindi') {
-            const hiVoice = voices.find((v) => v.lang.toLowerCase().includes('hi') || v.name.toLowerCase().includes('hindi'));
-            if (hiVoice) {
-              utterance.voice = hiVoice;
-              chosenLang = hiVoice.lang;
-            }
-          } else {
-            const enVoice = voices.find(
-              (v) =>
-                v.lang.toLowerCase().includes('en-in') ||
-                v.lang.toLowerCase().includes('en-us') ||
-                v.lang.toLowerCase().includes('en-gb') ||
-                v.name.toLowerCase().includes('natural') ||
-                v.name.toLowerCase().includes('google') ||
-                v.lang.toLowerCase().startsWith('en')
-            );
-            if (enVoice) {
-              utterance.voice = enVoice;
-              chosenLang = enVoice.lang;
-            }
-          }
+        if (!audioRef.current) {
+          audioRef.current = new Audio();
         }
-      } catch {}
-      utterance.lang = chosenLang;
+        const audio = audioRef.current;
+        audio.pause();
+        audio.currentTime = 0;
+        audio.playbackRate = playbackSpeed;
+        audio.src = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${langCode}`;
 
-      utterance.onstart = () => {
-        setIsTalking(true);
-      };
+        audio.onplay = () => {
+          setIsTalking(true);
+        };
+        audio.onended = () => {
+          setIsTalking(false);
+        };
+        audio.onerror = (e) => {
+          console.log('HTML5 Audio playback error, using Web Speech fallback:', e);
+          fallbackWebSpeech(cleanText, langCode);
+        };
 
-      utterance.onend = () => {
-        setIsTalking(false);
-      };
-
-      utterance.onerror = (e) => {
-        console.log('Speech utterance error/pause:', e);
-        setIsTalking(false);
-        // Fallback retry with generic en-US if specific device language pack was missing
-        if (e && (e as any).error === 'language-unavailable' && utterance.lang !== 'en-US') {
-          try {
-            const fallbackUtt = new SpeechSynthesisUtterance(rawText);
-            fallbackUtt.rate = playbackSpeed * 0.95;
-            fallbackUtt.lang = 'en-US';
-            fallbackUtt.onstart = () => setIsTalking(true);
-            fallbackUtt.onend = () => setIsTalking(false);
-            (window as any).__tupanUtterance = fallbackUtt;
-            window.speechSynthesis.speak(fallbackUtt);
-          } catch {}
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          playPromise.catch((err) => {
+            console.log('HTML5 Audio autoplay prevented, using Web Speech fallback:', err);
+            fallbackWebSpeech(cleanText, langCode);
+          });
         }
-      };
-
-      speechRef.current = utterance;
-      (window as any).__tupanUtterance = utterance; // Prevent mobile V8 garbage collection
-
-      // Mobile Chrome / WebView delay fix with explicit resume
-      setTimeout(() => {
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-          try {
-            if (window.speechSynthesis.paused) {
-              window.speechSynthesis.resume();
-            }
-            window.speechSynthesis.speak(utterance);
-          } catch (err) {
-            console.log('Speech synthesis speak error:', err);
-          }
-        }
-      }, 60);
+      } catch (err) {
+        console.log('Audio element error, using Web Speech fallback:', err);
+        fallbackWebSpeech(cleanText, langCode);
+      }
     },
-    [playbackSpeed, subtitleLanguage, voiceEnabled]
+    [playbackSpeed, subtitleLanguage, voiceEnabled, stopSpeech, fallbackWebSpeech]
   );
 
   // Play / Pause Toggle (with audio context warm-up for mobile)
@@ -246,15 +239,15 @@ export default function AiTeacherVideoPlayer({
       stopSpeech();
     } else {
       setIsPlaying(true);
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      // Pre-initialize and warm up HTML5 Audio on user tap to satisfy mobile browser audio gesture policies
+      if (typeof window !== 'undefined') {
         try {
-          if (window.speechSynthesis.paused) {
+          if (!audioRef.current) {
+            audioRef.current = new Audio();
+          }
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
             window.speechSynthesis.resume();
           }
-          // Mobile audio gesture warm-up
-          const warmup = new SpeechSynthesisUtterance('');
-          warmup.volume = 0;
-          window.speechSynthesis.speak(warmup);
         } catch {}
       }
       if (activeScene) {
@@ -506,17 +499,24 @@ export default function AiTeacherVideoPlayer({
       const answer = data.answer || 'I am here to help. Could you please repeat your question?';
       setVoiceAnswer(answer);
 
-      // Read answer aloud with voice TTS
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(answer.replace(/[#*`_]/g, ''));
-        utter.rate = 1.0;
-        utter.pitch = 1.0;
-        const voices = window.speechSynthesis.getVoices();
-        const indianVoice = voices.find((v) => v.lang.includes('en-IN') || v.name.includes('India'));
-        if (indianVoice) utter.voice = indianVoice;
-        window.speechSynthesis.speak(utter);
-      }
+      // Read answer aloud with universal audio stream
+      try {
+        if (!audioRef.current && typeof window !== 'undefined') {
+          audioRef.current = new Audio();
+        }
+        const cleanAnswer = answer.replace(/[#*`_]/g, '').trim();
+        if (audioRef.current && cleanAnswer) {
+          audioRef.current.pause();
+          audioRef.current.src = `/api/tts?text=${encodeURIComponent(cleanAnswer)}&lang=${subtitleLanguage === 'Hindi' ? 'hi' : 'en'}`;
+          audioRef.current.play().catch(() => {
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+              const utter = new SpeechSynthesisUtterance(cleanAnswer);
+              utter.rate = 1.0;
+              window.speechSynthesis.speak(utter);
+            }
+          });
+        }
+      } catch {}
     } catch {
       setVoiceAnswer('Could not reach the tutor service right now. Please try again or resume video.');
     } finally {

@@ -274,19 +274,37 @@ export default function StudentLoginPage({
             <span>Classes 8–12 · CBSE & Balbharati</span>
           </div>
 
-          <h1
-            style={{
-              fontSize: '38px',
-              fontWeight: 800,
-              lineHeight: 1.15,
-              margin: '0 0 16px',
-              background: 'linear-gradient(135deg, #FFFFFF 0%, #C4B5FD 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-            }}
-          >
-            TUPAN ZERO
-          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '20px' }}>
+            <img
+              src="/logo.png"
+              alt="Tupan Zero"
+              style={{
+                width: '64px',
+                height: '64px',
+                borderRadius: '18px',
+                boxShadow: '0 8px 30px rgba(124, 58, 237, 0.45)',
+                flexShrink: 0,
+              }}
+            />
+            <div>
+              <h1
+                style={{
+                  fontSize: '38px',
+                  fontWeight: 800,
+                  lineHeight: 1.1,
+                  margin: 0,
+                  background: 'linear-gradient(135deg, #FFFFFF 0%, #C4B5FD 100%)',
+                  WebkitBackgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                }}
+              >
+                TUPAN ZERO
+              </h1>
+              <div style={{ fontSize: '12px', fontWeight: 700, letterSpacing: '1.2px', color: '#A78BFA', marginTop: '2px' }}>
+                AI 1-1 TUTOR PLATFORM
+              </div>
+            </div>
+          </div>
 
           <p
             style={{
@@ -381,17 +399,30 @@ export default function StudentLoginPage({
           }}
         >
           {/* Card Header */}
-          <div style={{ marginBottom: '24px' }}>
-            <h2 style={{ margin: '0 0 6px', fontSize: '22px', fontWeight: 800 }}>
-              {tab === 'signin' && 'Student Sign In'}
-              {tab === 'signup' && 'Create Student Account'}
-              {tab === 'forgot' && 'Reset Password'}
-            </h2>
-            <p style={{ margin: 0, fontSize: '13px', color: '#94A3B8' }}>
-              {tab === 'signin' && 'Sign in to access your course syllabus, AI teacher, and personal notes.'}
-              {tab === 'signup' && 'Select your class and board to get a personalized syllabus.'}
-              {tab === 'forgot' && 'Enter your email to receive recovery instructions.'}
-            </p>
+          <div style={{ marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <img
+              src="/logo.png"
+              alt="Tupan Zero"
+              style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '13px',
+                boxShadow: '0 4px 16px rgba(124, 58, 237, 0.35)',
+                flexShrink: 0,
+              }}
+            />
+            <div>
+              <h2 style={{ margin: '0 0 4px', fontSize: '20px', fontWeight: 800 }}>
+                {tab === 'signin' && 'Student Sign In'}
+                {tab === 'signup' && 'Create Student Account'}
+                {tab === 'forgot' && 'Reset Password'}
+              </h2>
+              <p style={{ margin: 0, fontSize: '12px', color: '#94A3B8' }}>
+                {tab === 'signin' && 'Sign in to access your course syllabus, AI teacher, and personal notes.'}
+                {tab === 'signup' && 'Select your class and board to get a personalized syllabus.'}
+                {tab === 'forgot' && 'Enter your email to receive recovery instructions.'}
+              </p>
+            </div>
           </div>
 
           {/* Error & Success Messages */}

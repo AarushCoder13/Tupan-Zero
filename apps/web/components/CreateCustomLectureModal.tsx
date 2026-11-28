@@ -165,21 +165,18 @@ export default function CreateCustomLectureModal({
       >
         {/* Header Ribbon */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <img
+              src="/logo.png"
+              alt="Tupan Zero"
               style={{
-                width: '42px',
-                height: '42px',
+                width: '44px',
+                height: '44px',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)',
-                display: 'grid',
-                placeItems: 'center',
-                color: '#FFFFFF',
-                fontSize: '20px',
+                boxShadow: '0 4px 14px rgba(124, 58, 237, 0.3)',
+                display: 'block',
               }}
-            >
-              🎓
-            </div>
+            />
             <div>
               <h3 style={{ margin: 0, fontSize: '19px', fontWeight: 800, color: '#0F172A' }}>
                 Create Custom AI Lecture

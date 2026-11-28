@@ -168,23 +168,18 @@ export default function SchoolAuthModal({
 
         {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-          <div
+          <img
+            src="/logo.png"
+            alt="Tupan Zero"
             style={{
-              width: '44px',
-              height: '44px',
-              borderRadius: '12px',
-              background: 'linear-gradient(135deg, #6C5CE7 0%, #8E44AD 100%)',
-              color: '#FFF',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 900,
-              fontSize: '18px',
+              width: '52px',
+              height: '52px',
+              borderRadius: '14px',
+              boxShadow: '0 6px 20px rgba(124, 58, 237, 0.35)',
+              display: 'inline-block',
               marginBottom: '10px',
             }}
-          >
-            TZ
-          </div>
+          />
           <h2 style={{ margin: '0 0 6px', fontSize: '20px', fontWeight: 800, color: '#0F1222' }}>
             {mode === 'signin' && 'Welcome Back to Tupan Zero'}
             {mode === 'signup' && 'Student Self-Registration'}

@@ -1166,18 +1166,21 @@ export default function Home() {
           fontFamily: 'Inter, system-ui, sans-serif',
         }}
       >
-        <div
-          style={{
-            width: '44px',
-            height: '44px',
-            borderRadius: '50%',
-            border: '4px solid rgba(139, 92, 246, 0.2)',
-            borderTopColor: '#8B5CF6',
-            animation: 'spin 0.8s linear infinite',
-            marginBottom: '16px',
-          }}
-        />
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+        <div style={{ position: 'relative', marginBottom: '20px' }}>
+          <img
+            src="/logo.png"
+            alt="Tupan Zero"
+            style={{
+              width: '64px',
+              height: '64px',
+              borderRadius: '16px',
+              boxShadow: '0 8px 32px rgba(124, 58, 237, 0.45)',
+              display: 'block',
+              animation: 'pulse 2s infinite ease-in-out',
+            }}
+          />
+        </div>
+        <style>{`@keyframes pulse { 0%, 100% { transform: scale(1); opacity: 0.95; } 50% { transform: scale(1.06); opacity: 1; } }`}</style>
         <div style={{ fontSize: '18px', fontWeight: 800, letterSpacing: '0.5px', marginBottom: '6px' }}>
           TUPAN ZERO
         </div>
@@ -1227,13 +1230,7 @@ export default function Home() {
             }}
           >
             <div className="mascot-icon">
-              <div className="mascot-gem">
-                <div className="mascot-face">
-                  <div className="mascot-eye" />
-                  <div className="mascot-eye" />
-                </div>
-              </div>
-              <span className="mascot-sparkle">✦</span>
+              <img src="/logo.png" alt="Tupan Zero" className="mascot-logo-img" />
             </div>
             <div className="brand-text">
               <h1>
@@ -1660,10 +1657,7 @@ export default function Home() {
                     <small>Online & Ready</small>
                   </div>
                   <div className="mascot-icon" style={{ width: 38, height: 38 }}>
-                    <div className="mascot-face">
-                      <div className="mascot-eye" />
-                      <div className="mascot-eye" />
-                    </div>
+                    <img src="/logo.png" alt="Tupan Tutor" className="mascot-logo-img" />
                   </div>
                 </div>
               </div>
@@ -2573,11 +2567,8 @@ export default function Home() {
                 {/* Loading / Error States */}
                 {lessonBusy && (
                   <div style={{ padding: '36px', textAlign: 'center', background: '#FFFFFF', borderRadius: '20px' }}>
-                    <div className="mascot-icon" style={{ margin: '0 auto 14px' }}>
-                      <div className="mascot-face">
-                        <div className="mascot-eye" />
-                        <div className="mascot-eye" />
-                      </div>
+                    <div className="mascot-icon" style={{ margin: '0 auto 14px', width: 48, height: 48 }}>
+                      <img src="/logo.png" alt="Preparing Lesson" className="mascot-logo-img" />
                     </div>
                     <h4 style={{ margin: '0 0 6px', color: 'var(--text-heading)' }}>
                       Preparing Your Lesson…
@@ -3077,10 +3068,7 @@ export default function Home() {
               >
                 <div className="subject-banner-left">
                   <div className="mascot-icon" style={{ width: 64, height: 64 }}>
-                    <div className="mascot-face">
-                      <div className="mascot-eye" />
-                      <div className="mascot-eye" />
-                    </div>
+                    <img src="/logo.png" alt="Tupan Zero" className="mascot-logo-img" />
                   </div>
                   <div>
                     <h3 style={{ margin: '0 0 6px', fontSize: '20px', color: 'var(--text-heading)' }}>

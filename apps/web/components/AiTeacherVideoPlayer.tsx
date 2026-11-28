@@ -868,7 +868,7 @@ export default function AiTeacherVideoPlayer({
                 marginTop: '6px',
               }}
             >
-              <span>⭐</span> Tupan Master Rig v2.5
+              <img src="/logo.png" alt="Tupan Zero" style={{ width: '14px', height: '14px', borderRadius: '4px', objectFit: 'cover' }} /> Tupan Zero AI Studio
             </div>
           </div>
         </div>

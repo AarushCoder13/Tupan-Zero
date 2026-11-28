@@ -108,14 +108,26 @@ button {
 .mascot-icon {
   width: 42px;
   height: 42px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #6C5CE7 0%, #5B3EE8 100%);
+  border-radius: 12px;
   display: grid;
   place-items: center;
-  box-shadow: 0 6px 16px rgba(91, 62, 232, 0.32);
   position: relative;
   overflow: hidden;
   flex-shrink: 0;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mascot-icon img,
+.mascot-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
+.brand-header:hover .mascot-icon {
+  transform: scale(1.05);
 }
 
 .mascot-gem {

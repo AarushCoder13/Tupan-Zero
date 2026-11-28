@@ -100,7 +100,14 @@ export default function StudentLoginPage({
 
       if (signInError) throw signInError;
       if (data.user) {
-        onSuccess(data.user);
+        const meta = data.user.user_metadata || {};
+        onSuccess(data.user, {
+          board: meta.board as BoardName | undefined,
+          grade: meta.grade ? Number(meta.grade) : undefined,
+          stream: meta.stream as StreamName | undefined,
+          language: meta.preferred_language,
+          name: meta.name,
+        });
       }
     } catch (err: any) {
       setError(err?.message || 'Invalid email or password.');

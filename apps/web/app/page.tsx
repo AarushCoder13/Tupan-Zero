@@ -267,6 +267,28 @@ export default function Home() {
     };
   }
 
+  // Initialize Grade and Board from LocalStorage on mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const savedBoard = localStorage.getItem('tupan_selected_board') as BoardName | null;
+      const savedGrade = localStorage.getItem('tupan_selected_grade');
+      const savedStream = localStorage.getItem('tupan_selected_stream') as StreamName | null;
+      if (savedBoard && (savedBoard === 'CBSE' || savedBoard === 'MSBSHSE')) {
+        setSelectedBoard(savedBoard);
+      }
+      if (savedGrade) {
+        const g = Number(savedGrade);
+        if ([8, 9, 10, 11, 12].includes(g)) {
+          setSelectedGrade(g);
+        }
+      }
+      if (savedStream && ['Science', 'Commerce', 'Arts'].includes(savedStream)) {
+        setSelectedStream(savedStream);
+      }
+    } catch {}
+  }, []);
+
   // Supabase Auth Listeners
   useEffect(() => {
     const supabase = getSupabaseBrowser();
@@ -286,6 +308,22 @@ export default function Home() {
             if (data?.session?.user) {
               setStudent(data.session.user as Student);
               setAuthEmail(data.session.user.email || '');
+              const meta = data.session.user.user_metadata || {};
+              if (meta.board && (meta.board === 'CBSE' || meta.board === 'MSBSHSE')) {
+                setSelectedBoard(meta.board as BoardName);
+                try { localStorage.setItem('tupan_selected_board', meta.board); } catch {}
+              }
+              if (meta.grade) {
+                const g = Number(meta.grade);
+                if ([8, 9, 10, 11, 12].includes(g)) {
+                  setSelectedGrade(g);
+                  try { localStorage.setItem('tupan_selected_grade', String(g)); } catch {}
+                }
+              }
+              if (meta.stream) {
+                setSelectedStream(meta.stream as StreamName);
+                try { localStorage.setItem('tupan_selected_stream', meta.stream); } catch {}
+              }
               if (window.history?.replaceState) {
                 window.history.replaceState({}, document.title, window.location.pathname);
               }
@@ -304,6 +342,22 @@ export default function Home() {
         if (data.user) {
           setStudent(data.user as Student);
           setAuthEmail(data.user.email || '');
+          const meta = data.user.user_metadata || {};
+          if (meta.board && (meta.board === 'CBSE' || meta.board === 'MSBSHSE')) {
+            setSelectedBoard(meta.board as BoardName);
+            try { localStorage.setItem('tupan_selected_board', meta.board); } catch {}
+          }
+          if (meta.grade) {
+            const g = Number(meta.grade);
+            if ([8, 9, 10, 11, 12].includes(g)) {
+              setSelectedGrade(g);
+              try { localStorage.setItem('tupan_selected_grade', String(g)); } catch {}
+            }
+          }
+          if (meta.stream) {
+            setSelectedStream(meta.stream as StreamName);
+            try { localStorage.setItem('tupan_selected_stream', meta.stream); } catch {}
+          }
         }
         setAuthLoading(false);
       })
@@ -313,6 +367,24 @@ export default function Home() {
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setStudent(session?.user ? (session.user as Student) : null);
+      if (session?.user) {
+        const meta = session.user.user_metadata || {};
+        if (meta.board && (meta.board === 'CBSE' || meta.board === 'MSBSHSE')) {
+          setSelectedBoard(meta.board as BoardName);
+          try { localStorage.setItem('tupan_selected_board', meta.board); } catch {}
+        }
+        if (meta.grade) {
+          const g = Number(meta.grade);
+          if ([8, 9, 10, 11, 12].includes(g)) {
+            setSelectedGrade(g);
+            try { localStorage.setItem('tupan_selected_grade', String(g)); } catch {}
+          }
+        }
+        if (meta.stream) {
+          setSelectedStream(meta.stream as StreamName);
+          try { localStorage.setItem('tupan_selected_stream', meta.stream); } catch {}
+        }
+      }
       if (!session?.user) {
         setUserProfile(null);
       }
@@ -352,6 +424,60 @@ export default function Home() {
     setView('lesson-view');
   };
 
+  const changeClassAndBoard = (newGrade: number, newBoard: BoardName, newStream?: StreamName) => {
+    setSelectedGrade(newGrade);
+    setSelectedBoard(newBoard);
+    if (newStream) setSelectedStream(newStream);
+
+    try {
+      localStorage.setItem('tupan_selected_grade', String(newGrade));
+      localStorage.setItem('tupan_selected_board', newBoard);
+      if (newStream) localStorage.setItem('tupan_selected_stream', newStream);
+    } catch {}
+
+    const subs = getCatalogForBoard(newBoard, newGrade);
+    const filteredSubs = (newGrade === 11 || newGrade === 12) && newStream
+      ? subs.filter((s) => !s.stream || s.stream === newStream)
+      : subs;
+    const firstSub = filteredSubs[0] || subs[0];
+    if (firstSub) {
+      setSelectedSubject(firstSub.subject);
+      if (firstSub.chapters && firstSub.chapters.length > 0) {
+        setSelectedChapter(firstSub.chapters[0]);
+        setExpandedChapter(firstSub.chapters[0]);
+        const tops = getTopicsForChapter(firstSub.chapters[0]);
+        if (tops.length > 0) setSelectedTopic(tops[0]);
+      }
+    }
+
+    if (view === 'lesson-view') {
+      setView('courses');
+    }
+
+    const supabase = getSupabaseBrowser();
+    if (supabase && student) {
+      supabase.auth.updateUser({
+        data: {
+          grade: newGrade,
+          board: newBoard,
+          ...(newStream ? { stream: newStream } : {}),
+        },
+      }).catch(() => {});
+
+      apiHeaders().then((headers) => {
+        fetch('/api/account', {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            grade: newGrade,
+            board: newBoard,
+            ...(newStream ? { stream: newStream } : {}),
+          }),
+        }).catch(() => {});
+      });
+    }
+  };
+
   // Sync Profile, Progress, Recommendations, Bookmarks, and Notes from Database
   useEffect(() => {
     if (!student) return;
@@ -365,9 +491,18 @@ export default function Home() {
         .then((data) => {
           if (data.profile) {
             setUserProfile(data.profile);
-            if (data.profile.board) setSelectedBoard(data.profile.board as BoardName);
-            if (data.profile.grade) setSelectedGrade(data.profile.grade);
-            if (data.profile.stream) setSelectedStream(data.profile.stream as StreamName);
+            if (data.profile.board) {
+              setSelectedBoard(data.profile.board as BoardName);
+              try { localStorage.setItem('tupan_selected_board', data.profile.board); } catch {}
+            }
+            if (data.profile.grade) {
+              setSelectedGrade(data.profile.grade);
+              try { localStorage.setItem('tupan_selected_grade', String(data.profile.grade)); } catch {}
+            }
+            if (data.profile.stream) {
+              setSelectedStream(data.profile.stream as StreamName);
+              try { localStorage.setItem('tupan_selected_stream', data.profile.stream); } catch {}
+            }
           }
         })
         .catch(() => {});
@@ -1057,19 +1192,21 @@ export default function Home() {
       <StudentLoginPage
         onSuccess={(loggedStudent, profileDetails) => {
           setStudent(loggedStudent);
-          if (profileDetails?.board) setSelectedBoard(profileDetails.board);
-          if (profileDetails?.grade) setSelectedGrade(profileDetails.grade);
-          if (profileDetails?.stream) setSelectedStream(profileDetails.stream);
-          if (profileDetails) {
-            setUserProfile((prev) => ({
-              ...prev,
-              name: profileDetails.name,
-              board: profileDetails.board,
-              grade: profileDetails.grade,
-              stream: profileDetails.stream,
-              preferred_language: profileDetails.language,
-            }));
-          }
+          const meta = loggedStudent?.user_metadata || {};
+          const effectiveBoard = (profileDetails?.board || meta.board || selectedBoard) as BoardName;
+          const effectiveGrade = Number(profileDetails?.grade || meta.grade || selectedGrade);
+          const effectiveStream = (profileDetails?.stream || meta.stream || selectedStream) as StreamName;
+
+          changeClassAndBoard(effectiveGrade, effectiveBoard, effectiveStream);
+
+          setUserProfile((prev) => ({
+            ...prev,
+            name: profileDetails?.name || meta.name,
+            board: effectiveBoard,
+            grade: effectiveGrade,
+            stream: effectiveStream,
+            preferred_language: profileDetails?.language || meta.preferred_language,
+          }));
         }}
         defaultBoard={selectedBoard}
         defaultGrade={selectedGrade}
@@ -1106,30 +1243,72 @@ export default function Home() {
             </div>
           </div>
 
+          <div className="sidebar-section-title">EDUCATION BOARD</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '14px' }}>
+            {(['CBSE', 'MSBSHSE'] as BoardName[]).map((b) => (
+              <button
+                key={b}
+                type="button"
+                style={{
+                  padding: '7px 6px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                  background: selectedBoard === b ? 'var(--purple-primary)' : 'rgba(255, 255, 255, 0.06)',
+                  color: selectedBoard === b ? '#FFFFFF' : '#CBD5E1',
+                  border: selectedBoard === b ? '1px solid var(--purple-border)' : '1px solid rgba(255, 255, 255, 0.1)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '4px',
+                }}
+                onClick={() => changeClassAndBoard(selectedGrade, b, selectedStream)}
+              >
+                <span>{b === 'CBSE' ? '🏛️ CBSE' : '🚩 MH State'}</span>
+              </button>
+            ))}
+          </div>
+
           <div className="sidebar-section-title">YOUR CLASS</div>
           <div className="class-selector-list">
             {GRADES.map((g) => (
               <button
                 key={g}
+                type="button"
                 className={`class-pill-btn ${selectedGrade === g ? 'active' : ''}`}
-                onClick={() => {
-                  setSelectedGrade(g);
-                  const firstSub = (getCatalogForBoard(selectedBoard, g) || [])[0];
-                  if (firstSub) {
-                    setSelectedSubject(firstSub.subject);
-                    if (firstSub.chapters.length > 0) {
-                      setSelectedChapter(firstSub.chapters[0]);
-                      setExpandedChapter(firstSub.chapters[0]);
-                      const tops = getTopicsForChapter(firstSub.chapters[0]);
-                      if (tops.length > 0) setSelectedTopic(tops[0]);
-                    }
-                  }
-                }}
+                onClick={() => changeClassAndBoard(g, selectedBoard, selectedStream)}
               >
                 {g}th
               </button>
             ))}
           </div>
+
+          {(selectedGrade === 11 || selectedGrade === 12) && (
+            <div style={{ display: 'flex', gap: '4px', marginTop: '8px', marginBottom: '14px' }}>
+              {(['Science', 'Commerce', 'Arts'] as StreamName[]).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  style={{
+                    flex: 1,
+                    padding: '5px 4px',
+                    borderRadius: '6px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: selectedStream === s ? 'var(--purple-primary)' : 'rgba(255, 255, 255, 0.05)',
+                    color: selectedStream === s ? '#FFFFFF' : '#94A3B8',
+                    border: selectedStream === s ? '1px solid var(--purple-border)' : '1px solid rgba(255, 255, 255, 0.08)',
+                  }}
+                  onClick={() => changeClassAndBoard(selectedGrade, selectedBoard, s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="sidebar-section-title">LEARNING MENU</div>
           <nav className="sidebar-nav">
@@ -1306,28 +1485,20 @@ export default function Home() {
                       {(['CBSE', 'MSBSHSE'] as BoardName[]).map((b) => (
                         <button
                           key={b}
+                          type="button"
                           style={{
                             padding: '6px 8px',
                             textAlign: 'center',
                             borderRadius: '8px',
                             fontSize: '12px',
                             fontWeight: 700,
+                            cursor: 'pointer',
                             background: selectedBoard === b ? 'var(--purple-light)' : '#F8FAFC',
                             color: selectedBoard === b ? 'var(--purple-primary)' : 'var(--text-main)',
                             border: selectedBoard === b ? '1px solid var(--purple-border)' : '1px solid #E2E8F0',
                           }}
                           onClick={() => {
-                            setSelectedBoard(b);
-                            const firstSub = (getCatalogForBoard(b, selectedGrade) || [])[0];
-                            if (firstSub) {
-                              setSelectedSubject(firstSub.subject);
-                              if (firstSub.chapters.length > 0) {
-                                setSelectedChapter(firstSub.chapters[0]);
-                                setExpandedChapter(firstSub.chapters[0]);
-                                const tops = getTopicsForChapter(firstSub.chapters[0]);
-                                if (tops.length > 0) setSelectedTopic(tops[0]);
-                              }
-                            }
+                            changeClassAndBoard(selectedGrade, b, selectedStream);
                           }}
                         >
                           {b === 'CBSE' ? '🏛️ CBSE' : '🚩 Maharashtra'}
@@ -1341,34 +1512,58 @@ export default function Home() {
                     {GRADES.map((g) => (
                       <button
                         key={g}
+                        type="button"
                         style={{
                           padding: '8px 12px',
                           textAlign: 'left',
                           borderRadius: '8px',
                           fontSize: '13px',
                           fontWeight: 700,
+                          cursor: 'pointer',
                           background: selectedGrade === g ? 'var(--purple-light)' : 'transparent',
                           color: selectedGrade === g ? 'var(--purple-primary)' : 'var(--text-main)',
                         }}
                         onClick={() => {
-                          setSelectedGrade(g);
+                          changeClassAndBoard(g, selectedBoard, selectedStream);
                           setClassDropdownOpen(false);
-                          const firstSub = (getCatalogForBoard(selectedBoard, g) || [])[0];
-                          if (firstSub) {
-                            setSelectedSubject(firstSub.subject);
-                            if (firstSub.stream) setSelectedStream(firstSub.stream);
-                            if (firstSub.chapters.length > 0) {
-                              setSelectedChapter(firstSub.chapters[0]);
-                              setExpandedChapter(firstSub.chapters[0]);
-                              const tops = getTopicsForChapter(firstSub.chapters[0]);
-                              if (tops.length > 0) setSelectedTopic(tops[0]);
-                            }
-                          }
                         }}
                       >
                         Class {g}th
                       </button>
                     ))}
+
+                    {selectedGrade >= 11 && (
+                      <>
+                        <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', letterSpacing: '0.5px', marginTop: '6px' }}>
+                          STREAM
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+                          {(['Science', 'Commerce', 'Arts'] as StreamName[]).map((s) => (
+                            <button
+                              key={s}
+                              type="button"
+                              style={{
+                                padding: '6px 8px',
+                                textAlign: 'center',
+                                borderRadius: '8px',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                background: selectedStream === s ? 'var(--purple-light)' : '#F8FAFC',
+                                color: selectedStream === s ? 'var(--purple-primary)' : 'var(--text-main)',
+                                border: selectedStream === s ? '1px solid var(--purple-border)' : '1px solid #E2E8F0',
+                              }}
+                              onClick={() => {
+                                changeClassAndBoard(selectedGrade, selectedBoard, s);
+                                setClassDropdownOpen(false);
+                              }}
+                            >
+                              {s}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

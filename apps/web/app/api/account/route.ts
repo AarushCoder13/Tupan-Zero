@@ -123,8 +123,7 @@ export async function PUT(req: Request) {
 
     const { data: updated, error } = await db
       .from('profiles')
-      .update(updates)
-      .eq('id', session.userId)
+      .upsert({ id: session.userId, ...updates }, { onConflict: 'id' })
       .select('*')
       .single();
 

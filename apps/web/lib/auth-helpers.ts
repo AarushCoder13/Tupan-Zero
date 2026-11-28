@@ -100,6 +100,7 @@ export async function getAuthSession(request: Request): Promise<AuthSessionResul
     if (authError || !authData.user) return null;
 
     const user = authData.user;
+    const meta = user.user_metadata || {};
     const { data: profile } = await admin
       .from('profiles')
       .select('*')
@@ -112,20 +113,18 @@ export async function getAuthSession(request: Request): Promise<AuthSessionResul
       userId: user.id,
       email: user.email || '',
       role,
-      profile: profile
-        ? {
-            id: profile.id,
-            displayName: profile.display_name || 'Student',
-            email: user.email,
-            grade: profile.grade || 10,
-            board: profile.board || 'CBSE',
-            preferredLanguage: profile.preferred_language || 'English',
-            stream: profile.stream,
-            role,
-            schoolId: profile.school_id,
-            status: profile.status || 'active',
-          }
-        : null,
+      profile: {
+        id: user.id,
+        displayName: profile?.display_name || meta.name || user.email?.split('@')[0] || 'Student',
+        email: user.email,
+        grade: Number(profile?.grade || meta.grade || 10),
+        board: (profile?.board || meta.board || 'CBSE') as 'CBSE' | 'MSBSHSE',
+        preferredLanguage: profile?.preferred_language || meta.preferred_language || 'English',
+        stream: profile?.stream || meta.stream || null,
+        role,
+        schoolId: profile?.school_id || null,
+        status: profile?.status || 'active',
+      },
     };
   } catch {
     return null;

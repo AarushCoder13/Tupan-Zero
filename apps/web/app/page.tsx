@@ -278,6 +278,29 @@ export default function Home() {
       return;
     }
 
+    // 2. Handle ?code= OAuth redirect if landed on root URL
+    if (typeof window !== 'undefined' && window.location.search.includes('code=')) {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      if (code) {
+        supabase.auth
+          .exchangeCodeForSession(code)
+          .then(({ data }) => {
+            if (data?.session?.user) {
+              setStudent(data.session.user as Student);
+              setAuthEmail(data.session.user.email || '');
+              if (window.history?.replaceState) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+              }
+            }
+            setAuthLoading(false);
+          })
+          .catch(() => {
+            setAuthLoading(false);
+          });
+      }
+    }
+
     supabase.auth
       .getUser()
       .then(({ data }) => {

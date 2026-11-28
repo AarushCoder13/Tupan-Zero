@@ -2783,3 +2783,96 @@ button {
   font-size: 12px;
   color: var(--text-muted);
 }
+
+/* ==========================================================================
+   MINIMAL POLISHED UI ENHANCEMENTS (Clean, Modern Ed-Tech Aesthetic)
+   ========================================================================== */
+
+/* Refined Typography & Smoothing */
+body {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle Modern Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Sleek Subject & Bookmark Cards */
+.subject-card,
+.bookmark-card,
+.summary-stat-box {
+  border: 1px solid #E2E8F0;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.subject-card:hover,
+.bookmark-card:hover {
+  border-color: #C7D2FE;
+  box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.08), 0 8px 10px -6px rgba(99, 102, 241, 0.04);
+  transform: translateY(-2px);
+}
+
+/* Clean Minimal Continue Hero Card */
+.continue-hero-card {
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 12px 30px -8px rgba(79, 70, 229, 0.35);
+}
+
+/* Minimal Topbar & Navigation */
+.topbar-header {
+  border-bottom: 1px solid #E2E8F0;
+  backdrop-filter: blur(8px);
+}
+
+.topbar-search-btn {
+  border: 1px solid #E2E8F0;
+  transition: all 0.15s ease;
+}
+
+.topbar-search-btn:hover {
+  border-color: #CBD5E1;
+  background: #F8FAFC;
+}
+
+/* Minimal Lesson Reading Typography */
+.lesson-reading-card {
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.lesson-section-block {
+  border: 1px solid #F1F5F9;
+}
+
+/* Clean Doubt Chat Bubbles */
+.chat-bubble-row.user .chat-bubble-content {
+  background: #4F46E5;
+  color: #FFFFFF;
+  border-radius: 16px 16px 4px 16px;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.2);
+}
+
+.chat-bubble-row.assistant .chat-bubble-content {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  color: #0F172A;
+  border-radius: 16px 16px 16px 4px;
+}
+

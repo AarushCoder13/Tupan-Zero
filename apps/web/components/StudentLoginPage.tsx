@@ -30,7 +30,6 @@ export default function StudentLoginPage({
   const [error, setError] = useState('');
   const [successNotice, setSuccessNotice] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfigHelp, setShowConfigHelp] = useState(false);
 
   // Form Fields
   const [name, setName] = useState('');
@@ -202,33 +201,6 @@ export default function StudentLoginPage({
     }
   }
 
-  // 5. Demo / Instant Guest Student Access (No credentials needed)
-  function handleDemoStudentLogin() {
-    const demoUser = {
-      id: 'demo-student-user',
-      email: email.trim() || 'student.demo@tupanzero.edu',
-      user_metadata: {
-        name: name.trim() || 'Aarav Sharma (Student)',
-        grade,
-        board,
-        preferred_language: preferredLanguage,
-        stream: grade === 11 || grade === 12 ? stream : null,
-      },
-    };
-
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('tz_demo_student', JSON.stringify(demoUser));
-    }
-
-    onSuccess(demoUser, {
-      board,
-      grade,
-      stream: grade === 11 || grade === 12 ? stream : undefined,
-      language: preferredLanguage,
-      name: demoUser.user_metadata.name,
-    });
-  }
-
   return (
     <div
       style={{
@@ -369,64 +341,6 @@ export default function StudentLoginPage({
               </div>
             </div>
           </div>
-
-          {/* Setup Guide Link */}
-          <button
-            type="button"
-            onClick={() => setShowConfigHelp(!showConfigHelp)}
-            style={{
-              background: 'none',
-              border: 'none',
-              padding: 0,
-              color: '#A78BFA',
-              fontSize: '13px',
-              fontWeight: 600,
-              cursor: 'pointer',
-              textDecoration: 'underline',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            <span>⚙️</span>
-            <span>{showConfigHelp ? 'Hide Setup & OAuth Instructions' : 'Need help with Google Login or Supabase setup?'}</span>
-          </button>
-
-          {showConfigHelp && (
-            <div
-              style={{
-                marginTop: '14px',
-                background: 'rgba(30, 41, 59, 0.9)',
-                border: '1px solid rgba(148, 163, 184, 0.25)',
-                borderRadius: '14px',
-                padding: '16px',
-                fontSize: '12px',
-                lineHeight: 1.6,
-                color: '#CBD5E1',
-              }}
-            >
-              <strong style={{ color: '#F8FAFC', display: 'block', marginBottom: '6px' }}>
-                Quick Instructions for Google & Database Login:
-              </strong>
-              <ol style={{ margin: '0 0 10px 18px', padding: 0 }}>
-                <li>
-                  Create a Supabase project at <code style={{ color: '#DDD6FE' }}>supabase.com</code>.
-                </li>
-                <li>
-                  In Supabase, open <strong>Authentication → Providers → Google</strong>, enable it, and enter your Google OAuth Client ID and Secret from Google Cloud Console.
-                </li>
-                <li>
-                  Add Supabase callback URL in Google Cloud Console Credentials: <code style={{ color: '#DDD6FE' }}>https://&lt;your-project&gt;.supabase.co/auth/v1/callback</code>.
-                </li>
-                <li>
-                  Create <code style={{ color: '#DDD6FE' }}>apps/web/.env.local</code> with <code style={{ color: '#DDD6FE' }}>NEXT_PUBLIC_SUPABASE_URL</code> and <code style={{ color: '#DDD6FE' }}>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>.
-                </li>
-              </ol>
-              <p style={{ margin: 0, color: '#94A3B8' }}>
-                💡 <em>Testing without keys? Simply click <strong>&quot;Explore as Demo Student&quot;</strong> below to enter immediately!</em>
-              </p>
-            </div>
-          )}
         </div>
 
         {/* RIGHT COLUMN: LOGIN / REGISTER CARD */}
@@ -1018,33 +932,6 @@ export default function StudentLoginPage({
               </button>
             </form>
           )}
-
-          {/* DEMO / INSTANT ACCESS BUTTON */}
-          <div style={{ marginTop: '24px', paddingTop: '18px', borderTop: '1px solid rgba(148, 163, 184, 0.2)' }}>
-            <button
-              type="button"
-              onClick={handleDemoStudentLogin}
-              style={{
-                width: '100%',
-                padding: '11px',
-                borderRadius: '12px',
-                backgroundColor: 'rgba(51, 65, 85, 0.5)',
-                color: '#CBD5E1',
-                fontWeight: 600,
-                fontSize: '12px',
-                border: '1px dashed rgba(148, 163, 184, 0.4)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                transition: 'all 0.2s ease',
-              }}
-            >
-              <span>🚀</span>
-              <span>Explore as Demo Student (Instant Preview)</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>

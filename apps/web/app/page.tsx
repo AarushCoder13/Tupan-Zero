@@ -155,7 +155,6 @@ export default function Home() {
   const [contentReportOpen, setContentReportOpen] = useState(false);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [classDropdownOpen, setClassDropdownOpen] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
@@ -246,32 +245,8 @@ export default function Home() {
     };
   }
 
-  // Supabase Auth Listeners & Local Demo Student Recovery
+  // Supabase Auth Listeners
   useEffect(() => {
-    // 1. Check local demo student
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem('tz_demo_student');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          setStudent(parsed);
-          if (parsed.user_metadata?.board) setSelectedBoard(parsed.user_metadata.board);
-          if (parsed.user_metadata?.grade) setSelectedGrade(parsed.user_metadata.grade);
-          if (parsed.user_metadata?.stream) setSelectedStream(parsed.user_metadata.stream);
-          setUserProfile({
-            name: parsed.user_metadata?.name,
-            board: parsed.user_metadata?.board,
-            grade: parsed.user_metadata?.grade,
-            preferred_language: parsed.user_metadata?.preferred_language,
-          });
-          setAuthLoading(false);
-          return;
-        }
-      } catch {
-        // ignore storage parse error
-      }
-    }
-
     const supabase = getSupabaseBrowser();
     if (!supabase) {
       setAuthLoading(false);
@@ -436,9 +411,6 @@ export default function Home() {
     const supabase = getSupabaseBrowser();
     if (supabase) {
       await supabase.auth.signOut();
-    }
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('tz_demo_student');
     }
     setStudent(null);
     setUserProfile(null);
@@ -1092,7 +1064,6 @@ export default function Home() {
             >
               <span className="nav-item-icon">✨</span>
               <span>AI 1-1 Tutor</span>
-              <span className="nav-badge-pill">DOUBTS</span>
             </button>
 
             <button
@@ -1104,7 +1075,6 @@ export default function Home() {
             >
               <span className="nav-item-icon">📊</span>
               <span>My Progress</span>
-              <span className="nav-badge-pill hot">GOALS</span>
             </button>
           </nav>
 
@@ -1291,12 +1261,12 @@ export default function Home() {
             </button>
 
             <div className="topbar-right">
-              <div className="streak-pill">
-                <span className="streak-icon">🔥</span>
-                <span>3 Days Streak</span>
-              </div>
-
-
+              {progressStats.completed > 0 && (
+                <div className="streak-pill">
+                  <span className="streak-icon">✓</span>
+                  <span>{progressStats.completed} Completed</span>
+                </div>
+              )}
 
               <button className="doubt-shortcut-btn" onClick={() => openDoubtModal()}>
                 <span>💬</span>
@@ -1314,14 +1284,9 @@ export default function Home() {
                   }}
                   title="Account Settings"
                 >
-                  <span>⚙️</span>
+                  <span>⚙️ Settings</span>
                 </button>
               )}
-
-              <button className="topbar-notification" onClick={() => setNotificationsOpen(!notificationsOpen)}>
-                <span>🔔</span>
-                <span className="notification-dot" />
-              </button>
             </div>
           </header>
 
@@ -1376,10 +1341,34 @@ export default function Home() {
               {/* Continue Learning Hero Card (Connected to Database Record) */}
               {(() => {
                 const activeLesson = recentLessons[0];
-                const displaySubject = activeLesson ? activeLesson.subject : selectedSubject;
-                const displayChapter = activeLesson ? activeLesson.chapter : selectedChapter;
-                const displayTopic = activeLesson ? activeLesson.topic : selectedTopic;
-                const isCompleted = activeLesson?.status === 'completed';
+                if (!activeLesson) {
+                  return (
+                    <div className="continue-hero-card">
+                      <div className="hero-wave-pattern" />
+                      <div className="continue-card-content">
+                        <div className="continue-kicker">
+                          <span>🏛️</span>
+                          <span>{selectedBoard === 'CBSE' ? 'CBSE / NCERT Syllabus' : 'Maharashtra State Board'} · Class {selectedGrade}th</span>
+                        </div>
+                        <h3 className="continue-title">Start Learning with Professor Tupan</h3>
+                        <p className="continue-subtitle">
+                          Select any subject below to watch 3D animated video lectures, study blackboard formulas, and practice board exam questions.
+                        </p>
+                      </div>
+                      <div className="continue-card-action">
+                        <button className="resume-btn" onClick={() => setView('courses')}>
+                          <span>Browse Syllabus</span>
+                          <span>→</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const displaySubject = activeLesson.subject;
+                const displayChapter = activeLesson.chapter;
+                const displayTopic = activeLesson.topic;
+                const isCompleted = activeLesson.status === 'completed';
 
                 return (
                   <div className="continue-hero-card">
@@ -1387,9 +1376,7 @@ export default function Home() {
                     <div className="continue-card-content">
                       <div className="continue-kicker">
                         <span>⚡</span>
-                        <span>
-                          {activeLesson ? 'Continue Where You Left Off' : 'Continue Learning'} · {displaySubject}
-                        </span>
+                        <span>Continue Where You Left Off · {displaySubject}</span>
                         <span
                           className="stream-badge"
                           style={{
@@ -1401,46 +1388,28 @@ export default function Home() {
                         >
                           {selectedBoard}
                         </span>
-                        {selectedGrade >= 11 && (
-                          <span
-                            className="stream-badge"
-                            style={{
-                              marginLeft: 6,
-                              background: 'rgba(255,255,255,0.25)',
-                              color: '#FFFFFF',
-                              borderColor: 'transparent',
-                            }}
-                          >
-                            {selectedStream}
-                          </span>
-                        )}
                       </div>
                       <h3 className="continue-title">{displayChapter}</h3>
                       <p className="continue-subtitle">
-                        Topic: {displayTopic}
-                        {activeLesson && ` · ${isCompleted ? '✓ Completed' : 'In Progress'}`}
+                        Topic: {displayTopic} · {isCompleted ? '✓ Completed' : 'In Progress'}
                       </p>
                       <div className="continue-progress-wrap">
                         <div className="progress-bar-bg">
                           <div
                             className="progress-bar-fill"
-                            style={{ width: isCompleted ? '100%' : '55%' }}
+                            style={{ width: isCompleted ? '100%' : '50%' }}
                           />
                         </div>
-                        <span className="progress-percent">{isCompleted ? '100%' : '55%'}</span>
+                        <span className="progress-percent">{isCompleted ? '100%' : 'Started'}</span>
                       </div>
                     </div>
                     <div className="continue-card-action">
                       <button
                         className="resume-btn"
                         onClick={() => {
-                          if (activeLesson) {
-                            setSelectedGrade(activeLesson.grade);
-                            setSelectedSubject(activeLesson.subject);
-                            openLesson(activeLesson.chapter, activeLesson.topic);
-                          } else {
-                            openLesson(selectedChapter, selectedTopic);
-                          }
+                          setSelectedGrade(activeLesson.grade);
+                          setSelectedSubject(activeLesson.subject);
+                          openLesson(activeLesson.chapter, activeLesson.topic);
                         }}
                       >
                         <span>{isCompleted ? 'Review Lesson' : 'Resume Lesson'}</span>
@@ -1635,31 +1604,31 @@ export default function Home() {
 
                 <div className="summary-stat-box">
                   <div className="stat-box-icon" style={{ background: '#ECFDF5', color: '#059669' }}>
-                    ⏱️
+                    📚
                   </div>
                   <div className="stat-box-info">
-                    <small>Study Time</small>
-                    <strong>3.8 hrs</strong>
+                    <small>Enrolled Subjects</small>
+                    <strong>{currentSubjects.length}</strong>
                   </div>
                 </div>
 
                 <div className="summary-stat-box">
                   <div className="stat-box-icon" style={{ background: '#FEF3C7', color: '#D97706' }}>
-                    🎯
+                    ⭐
                   </div>
                   <div className="stat-box-info">
-                    <small>Quiz Accuracy</small>
-                    <strong>88%</strong>
+                    <small>Bookmarked</small>
+                    <strong>{bookmarks.length}</strong>
                   </div>
                 </div>
 
                 <div className="summary-stat-box">
                   <div className="stat-box-icon" style={{ background: '#FDF2F8', color: '#DB2777' }}>
-                    🔥
+                    ✍️
                   </div>
                   <div className="stat-box-info">
-                    <small>Active Streak</small>
-                    <strong>3 Days</strong>
+                    <small>Study Notes</small>
+                    <strong>{Object.keys(personalNotes).length}</strong>
                   </div>
                 </div>
               </div>
@@ -2046,7 +2015,7 @@ export default function Home() {
                   />
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px', padding: '0 8px' }}>
                     <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                      {videoStatus || 'Reusable 3D AI Teacher video lecture with synchronized voice narration, chalkboard notes, and board exams PYQ check.'}
+                      {videoStatus || '3D AI Teacher Video Lecture · Synchronized narration & blackboard notes'}
                     </span>
                     {!lessonVideo && (
                       <button
@@ -2563,15 +2532,17 @@ export default function Home() {
                   </div>
                   <div>
                     <h3 style={{ margin: '0 0 6px', fontSize: '20px', color: 'var(--text-heading)' }}>
-                      Weekly Goal Progress: 72%
+                      {progressStats.completed > 0 ? `${progressStats.completed} Lesson${progressStats.completed > 1 ? 's' : ''} Completed` : 'Ready to Start Your Learning Goals'}
                     </h3>
                     <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}>
-                      You completed {progressStats.completed} lessons this week. Keep up the momentum!
+                      {progressStats.completed > 0
+                        ? `Your progress is synced with your account for Class ${selectedGrade}th · ${selectedBoard}.`
+                        : 'Explore your curriculum chapters to begin tracking completed lectures.'}
                     </p>
                   </div>
                 </div>
                 <button className="resume-btn" onClick={() => setView('courses')}>
-                  Continue Learning →
+                  Browse Syllabus →
                 </button>
               </div>
 
@@ -2589,31 +2560,31 @@ export default function Home() {
 
                 <div className="summary-stat-box">
                   <div className="stat-box-icon" style={{ background: '#EEF2FF', color: '#4F46E5' }}>
-                    ⏳
+                    📚
                   </div>
                   <div className="stat-box-info">
-                    <small>Learning Hours</small>
-                    <strong>4.5 hrs</strong>
+                    <small>Enrolled Subjects</small>
+                    <strong>{currentSubjects.length}</strong>
                   </div>
                 </div>
 
                 <div className="summary-stat-box">
                   <div className="stat-box-icon" style={{ background: '#FEF3C7', color: '#D97706' }}>
-                    🔥
+                    ⭐
                   </div>
                   <div className="stat-box-info">
-                    <small>Current Streak</small>
-                    <strong>3 Days</strong>
+                    <small>Bookmarked Topics</small>
+                    <strong>{bookmarks.length}</strong>
                   </div>
                 </div>
 
                 <div className="summary-stat-box">
                   <div className="stat-box-icon" style={{ background: '#FDF2F8', color: '#DB2777' }}>
-                    💬
+                    ✍️
                   </div>
                   <div className="stat-box-info">
-                    <small>Doubts Solved</small>
-                    <strong>16</strong>
+                    <small>Personal Notes</small>
+                    <strong>{Object.keys(personalNotes).length}</strong>
                   </div>
                 </div>
               </div>
@@ -2751,36 +2722,6 @@ export default function Home() {
                   </button>
                 ))
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* NOTIFICATIONS MODAL */}
-      {notificationsOpen && (
-        <div className="auth-backdrop-clean" onClick={() => setNotificationsOpen(false)}>
-          <div className="auth-modal-clean" onClick={(e) => e.stopPropagation()}>
-            <button className="auth-modal-close-btn" onClick={() => setNotificationsOpen(false)}>
-              ✕
-            </button>
-            <h2>Announcements & Alerts</h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
-              <div style={{ padding: '12px', background: 'var(--purple-light)', borderRadius: '12px' }}>
-                <strong style={{ display: 'block', fontSize: '13px', color: 'var(--purple-primary)' }}>
-                  🎉 Welcome to Tupan Zero 2.0!
-                </strong>
-                <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
-                  Redesigned 1-1 AI tutor experience inspired by modern Indian ed-tech.
-                </p>
-              </div>
-              <div style={{ padding: '12px', background: '#ECFDF5', borderRadius: '12px' }}>
-                <strong style={{ display: 'block', fontSize: '13px', color: '#059669' }}>
-                  🔥 3-Day Study Streak Active
-                </strong>
-                <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
-                  Complete today's lesson to extend your habit streak to 4 days.
-                </p>
-              </div>
             </div>
           </div>
         </div>

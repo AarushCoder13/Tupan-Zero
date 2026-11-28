@@ -2,7 +2,13 @@ import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireStudent } from '@/lib/require-student';
-import { computeVideoCacheKey, DEFAULT_TEACHER, VideoLessonPayload } from '@/lib/video-generator';
+import {
+  computeVideoCacheKey,
+  getVideoFromMemoryOrDisk,
+  saveVideoToMemoryAndDisk,
+  DEFAULT_TEACHER,
+  VideoLessonPayload,
+} from '@/lib/video-generator';
 
 export const runtime = 'nodejs';
 
@@ -24,6 +30,18 @@ export async function POST(req: Request) {
       topic,
       language,
     });
+
+    // 1. Instant check in server-side memory & disk cache
+    const memoryCached = getVideoFromMemoryOrDisk(cacheKey);
+    if (memoryCached) {
+      return NextResponse.json({
+        status: 'cached_video',
+        cached: true,
+        videoUrl: memoryCached.videoUrl || null,
+        lessonVideo: memoryCached,
+        message: 'Loaded cached video from server cache!',
+      });
+    }
 
     let db: ReturnType<typeof getSupabaseAdmin> | null = null;
     if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -63,24 +81,27 @@ export async function POST(req: Request) {
           .maybeSingle();
         if (fallback?.lesson?.videoLesson?.scenes) {
           const vLesson = fallback.lesson.videoLesson;
+          const payload: VideoLessonPayload = {
+            cacheKey,
+            grade: Number(grade),
+            stream,
+            subject,
+            chapter,
+            topic,
+            language,
+            teacher: DEFAULT_TEACHER,
+            totalDuration: vLesson.totalDuration || 204,
+            scenes: vLesson.scenes,
+            isCached: true,
+            generatedAt: new Date().toISOString(),
+            contentVersion: '2.5',
+          };
+          saveVideoToMemoryAndDisk(cacheKey, payload);
           return NextResponse.json({
             status: 'ready',
             cached: true,
             videoUrl: null,
-            lessonVideo: {
-              cacheKey,
-              grade: Number(grade),
-              stream,
-              subject,
-              chapter,
-              topic,
-              language,
-              teacher: DEFAULT_TEACHER,
-              totalDuration: vLesson.totalDuration || 204,
-              scenes: vLesson.scenes,
-              isCached: true,
-              contentVersion: '2.5',
-            },
+            lessonVideo: payload,
             message: 'Found cached video lecture!',
           });
         }
@@ -119,6 +140,8 @@ export async function POST(req: Request) {
         generatedAt: asset.created_at,
         contentVersion: '2.5',
       };
+
+      saveVideoToMemoryAndDisk(cacheKey, payload);
 
       return NextResponse.json({
         status: 'cached_video',

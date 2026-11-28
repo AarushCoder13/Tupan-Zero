@@ -3,6 +3,8 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireStudent } from '@/lib/require-student';
 import {
   computeVideoCacheKey,
+  getVideoFromMemoryOrDisk,
+  saveVideoToMemoryAndDisk,
   getOrGenerateVideoLesson,
   DEFAULT_TEACHER,
   VideoLessonPayload,
@@ -34,6 +36,17 @@ export async function POST(req: Request) {
       language,
     });
 
+    // 0. Instant check in server-side memory & disk cache
+    const memoryCached = getVideoFromMemoryOrDisk(cacheKey);
+    if (memoryCached) {
+      return NextResponse.json({
+        cached: true,
+        videoUrl: memoryCached.videoUrl || null,
+        lessonVideo: memoryCached,
+        message: 'Found cached video lecture! Playing immediately.',
+      });
+    }
+
     let db: ReturnType<typeof getSupabaseAdmin> | null = null;
     if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
       try {
@@ -64,23 +77,26 @@ export async function POST(req: Request) {
             .maybeSingle();
           if (fallback?.lesson?.videoLesson?.scenes) {
             const vLesson = fallback.lesson.videoLesson;
+            const payload: VideoLessonPayload = {
+              cacheKey,
+              grade: Number(grade),
+              stream,
+              subject,
+              chapter,
+              topic,
+              language,
+              teacher: DEFAULT_TEACHER,
+              totalDuration: vLesson.totalDuration || 204,
+              scenes: vLesson.scenes,
+              isCached: true,
+              generatedAt: new Date().toISOString(),
+              contentVersion: '2.5',
+            };
+            saveVideoToMemoryAndDisk(cacheKey, payload);
             return NextResponse.json({
               cached: true,
               videoUrl: null,
-              lessonVideo: {
-                cacheKey,
-                grade: Number(grade),
-                stream,
-                subject,
-                chapter,
-                topic,
-                language,
-                teacher: DEFAULT_TEACHER,
-                totalDuration: vLesson.totalDuration || 204,
-                scenes: vLesson.scenes,
-                isCached: true,
-                contentVersion: '2.5',
-              },
+              lessonVideo: payload,
               message: 'Found cached video lecture! Playing immediately.',
             });
           }
@@ -113,6 +129,8 @@ export async function POST(req: Request) {
           generatedAt: cachedAsset.created_at,
           contentVersion: '2.5',
         };
+
+        saveVideoToMemoryAndDisk(cacheKey, payload);
 
         return NextResponse.json({
           cached: true,

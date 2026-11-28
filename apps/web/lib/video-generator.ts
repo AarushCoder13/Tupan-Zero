@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getSupabaseAdmin } from './supabase';
 import {
   TeacherAvatar,
@@ -14,6 +16,67 @@ import {
 } from './video-types';
 
 export * from './video-types';
+
+// Global In-Memory Video Cache (shared across all requests and students within server process)
+declare global {
+  var __TUPAN_SERVER_VIDEO_CACHE__: Map<string, VideoLessonPayload> | undefined;
+}
+
+const memoryVideoCache: Map<string, VideoLessonPayload> =
+  globalThis.__TUPAN_SERVER_VIDEO_CACHE__ || (globalThis.__TUPAN_SERVER_VIDEO_CACHE__ = new Map());
+
+// Server-side persistent disk cache fallback
+function getDiskCachePath(): string {
+  const dir = path.join(process.cwd(), '.data');
+  if (!fs.existsSync(dir)) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {}
+  }
+  return path.join(dir, 'cached_videos.json');
+}
+
+export function getVideoFromMemoryOrDisk(cacheKey: string): VideoLessonPayload | null {
+  // 1. Check in-memory Map
+  if (memoryVideoCache.has(cacheKey)) {
+    const item = memoryVideoCache.get(cacheKey)!;
+    return { ...item, isCached: true };
+  }
+
+  // 2. Check disk file
+  try {
+    const diskPath = getDiskCachePath();
+    if (fs.existsSync(diskPath)) {
+      const raw = fs.readFileSync(diskPath, 'utf8');
+      const all = JSON.parse(raw);
+      if (all && all[cacheKey]) {
+        const item = all[cacheKey] as VideoLessonPayload;
+        memoryVideoCache.set(cacheKey, item);
+        return { ...item, isCached: true };
+      }
+    }
+  } catch {}
+
+  return null;
+}
+
+export function saveVideoToMemoryAndDisk(cacheKey: string, payload: VideoLessonPayload): void {
+  // 1. In-memory
+  memoryVideoCache.set(cacheKey, payload);
+
+  // 2. Disk
+  try {
+    const diskPath = getDiskCachePath();
+    let all: Record<string, VideoLessonPayload> = {};
+    if (fs.existsSync(diskPath)) {
+      try {
+        all = JSON.parse(fs.readFileSync(diskPath, 'utf8')) || {};
+      } catch {}
+    }
+    all[cacheKey] = payload;
+    fs.writeFileSync(diskPath, JSON.stringify(all, null, 2), 'utf8');
+  } catch {}
+}
 
 export function computeVideoCacheKey(params: {
   board?: string;
@@ -484,6 +547,12 @@ export async function getOrGenerateVideoLesson(params: {
   const { board = 'CBSE', grade, stream, subject, chapter, topic, language = 'English' } = params;
   const cacheKey = computeVideoCacheKey({ board, grade, stream, subject, chapter, topic, language });
 
+  // 1. Check Tier 1 & 2: Server memory and disk cache (instant cross-user sharing)
+  const localCached = getVideoFromMemoryOrDisk(cacheKey);
+  if (localCached) {
+    return localCached;
+  }
+
   let db: ReturnType<typeof getSupabaseAdmin> | null = null;
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     try {
@@ -493,70 +562,81 @@ export async function getOrGenerateVideoLesson(params: {
     }
   }
 
-  // 1. Check cache in database if Supabase is configured
+  // 2. Check Tier 3: Database cache if Supabase is configured
   if (db) {
-    const { data: cachedAsset } = await db
-      .from('video_assets')
-      .select('*')
-      .eq('cache_key', cacheKey)
-      .maybeSingle();
+    try {
+      const { data: cachedAsset } = await db
+        .from('video_assets')
+        .select('*')
+        .eq('cache_key', cacheKey)
+        .maybeSingle();
 
-    if (cachedAsset && cachedAsset.scenes_data) {
-      let signedUrl = null;
-      if (cachedAsset.asset_path) {
-        const { data: signed } = await db.storage
-          .from('lesson-assets')
-          .createSignedUrl(cachedAsset.asset_path, 3600);
-        signedUrl = signed?.signedUrl || null;
+      if (cachedAsset && cachedAsset.scenes_data) {
+        let signedUrl = null;
+        if (cachedAsset.asset_path) {
+          const { data: signed } = await db.storage
+            .from('lesson-assets')
+            .createSignedUrl(cachedAsset.asset_path, 3600);
+          signedUrl = signed?.signedUrl || null;
+        }
+
+        const payload: VideoLessonPayload = {
+          cacheKey,
+          grade,
+          stream,
+          subject,
+          chapter,
+          topic,
+          language,
+          teacher: DEFAULT_TEACHER,
+          totalDuration: cachedAsset.duration_seconds || 204,
+          scenes: cachedAsset.scenes_data as VideoScene[],
+          assetPath: cachedAsset.asset_path,
+          videoUrl: signedUrl,
+          isCached: true,
+          generatedAt: cachedAsset.created_at,
+          contentVersion: '2.5',
+        };
+
+        // Cache in memory and disk for subsequent requests
+        saveVideoToMemoryAndDisk(cacheKey, payload);
+        return payload;
       }
+    } catch {}
 
-      return {
-        cacheKey,
-        grade,
-        stream,
-        subject,
-        chapter,
-        topic,
-        language,
-        teacher: DEFAULT_TEACHER,
-        totalDuration: cachedAsset.duration_seconds || 204,
-        scenes: cachedAsset.scenes_data as VideoScene[],
-        assetPath: cachedAsset.asset_path,
-        videoUrl: signedUrl,
-        isCached: true,
-        generatedAt: cachedAsset.created_at,
-        contentVersion: '2.5',
-      };
-    }
+    // Fallback check in cached_lessons
+    try {
+      const { data: fallbackLesson } = await db
+        .from('cached_lessons')
+        .select('lesson')
+        .eq('cache_key', `vid_${cacheKey}`)
+        .maybeSingle();
 
-    // 1b. Fallback check in cached_lessons
-    const { data: fallbackLesson } = await db
-      .from('cached_lessons')
-      .select('lesson')
-      .eq('cache_key', `vid_${cacheKey}`)
-      .maybeSingle();
+      if (fallbackLesson?.lesson?.videoLesson?.scenes) {
+        const vLesson = fallbackLesson.lesson.videoLesson;
+        const payload: VideoLessonPayload = {
+          cacheKey,
+          grade,
+          stream,
+          subject,
+          chapter,
+          topic,
+          language,
+          teacher: DEFAULT_TEACHER,
+          totalDuration: vLesson.totalDuration || 204,
+          scenes: vLesson.scenes as VideoScene[],
+          isCached: true,
+          generatedAt: new Date().toISOString(),
+          contentVersion: '2.5',
+        };
 
-    if (fallbackLesson?.lesson?.videoLesson?.scenes) {
-      const vLesson = fallbackLesson.lesson.videoLesson;
-      return {
-        cacheKey,
-        grade,
-        stream,
-        subject,
-        chapter,
-        topic,
-        language,
-        teacher: DEFAULT_TEACHER,
-        totalDuration: vLesson.totalDuration || 204,
-        scenes: vLesson.scenes as VideoScene[],
-        isCached: true,
-        generatedAt: new Date().toISOString(),
-        contentVersion: '2.5',
-      };
-    }
+        saveVideoToMemoryAndDisk(cacheKey, payload);
+        return payload;
+      }
+    } catch {}
   }
 
-  // 2. Generate structured video scenes using Gemini or deterministic engine
+  // 3. Generate structured video scenes using Gemini or deterministic engine
   const apiKey = process.env.GEMINI_API_KEY;
   const scenes = await generateLessonScenes({
     grade,
@@ -570,10 +650,28 @@ export async function getOrGenerateVideoLesson(params: {
 
   const totalDuration = scenes.reduce((acc, s) => acc + s.duration, 0);
 
-  // 3. Persist generated asset in Supabase for reuse by all students
-  let assetPath: string | null = null;
-  let videoUrl: string | null = null;
+  const payload: VideoLessonPayload = {
+    cacheKey,
+    grade,
+    stream,
+    subject,
+    chapter,
+    topic,
+    language,
+    teacher: DEFAULT_TEACHER,
+    totalDuration,
+    scenes,
+    assetPath: null,
+    videoUrl: null,
+    isCached: false,
+    generatedAt: new Date().toISOString(),
+    contentVersion: '2.5',
+  };
 
+  // 4. Save to Memory and Disk IMMEDIATELY (so any other user gets it instantly)
+  saveVideoToMemoryAndDisk(cacheKey, { ...payload, isCached: true });
+
+  // 5. Persist generated asset in Supabase for cloud persistence across deployments
   if (db) {
     try {
       // Create/Update Video Asset
@@ -618,25 +716,9 @@ export async function getOrGenerateVideoLesson(params: {
         metadata: { grade, subject, chapter, topic, language, sceneCount: scenes.length },
       });
     } catch {
-      // Continue even if logging fails
+      // Continue even if database sync encounters permission or pending migration
     }
   }
 
-  return {
-    cacheKey,
-    grade,
-    stream,
-    subject,
-    chapter,
-    topic,
-    language,
-    teacher: DEFAULT_TEACHER,
-    totalDuration,
-    scenes,
-    assetPath,
-    videoUrl,
-    isCached: false,
-    generatedAt: new Date().toISOString(),
-    contentVersion: '2.5',
-  };
+  return payload;
 }

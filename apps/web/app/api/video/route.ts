@@ -47,13 +47,48 @@ export async function POST(req: Request) {
     }
 
     // 1. Check video_assets table
-    const { data: asset, error: assetError } = await db
-      .from('video_assets')
-      .select('*')
-      .eq('cache_key', cacheKey)
-      .maybeSingle();
+    let asset: any = null;
+    try {
+      const { data, error } = await db
+        .from('video_assets')
+        .select('*')
+        .eq('cache_key', cacheKey)
+        .maybeSingle();
+      if (!error && data) asset = data;
+    } catch {}
 
-    if (assetError) throw assetError;
+    if (!asset) {
+      try {
+        const { data: fallback } = await db
+          .from('cached_lessons')
+          .select('lesson')
+          .eq('cache_key', `vid_${cacheKey}`)
+          .maybeSingle();
+        if (fallback?.lesson?.videoLesson?.scenes) {
+          const vLesson = fallback.lesson.videoLesson;
+          return NextResponse.json({
+            status: 'ready',
+            cached: true,
+            videoUrl: null,
+            lessonVideo: {
+              cacheKey,
+              grade: Number(grade),
+              stream,
+              subject,
+              chapter,
+              topic,
+              language,
+              teacher: DEFAULT_TEACHER,
+              totalDuration: vLesson.totalDuration || 204,
+              scenes: vLesson.scenes,
+              isCached: true,
+              contentVersion: '2.5',
+            },
+            message: 'Found cached video lecture!',
+          });
+        }
+      } catch {}
+    }
 
     if (asset && asset.scenes_data) {
       let signedUrl = null;

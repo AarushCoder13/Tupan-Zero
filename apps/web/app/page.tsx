@@ -605,8 +605,27 @@ export default function Home() {
     setLessonError('');
     setVideoStatus('');
     setVideoUrl('');
-    setLessonVideo(null);
     setQuizAnswers({});
+
+    // 1. Check if video is already cached in localStorage for instant playback
+    const videoKey = `tupan_vid_${selectedBoard}_${grade}_${subject}_${chapter}_${topic.trim()}`.toLowerCase();
+    let foundLocalVideo = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const storedVid = localStorage.getItem(videoKey);
+        if (storedVid) {
+          const parsedVid = JSON.parse(storedVid);
+          if (parsedVid && parsedVid.scenes && parsedVid.scenes.length > 0) {
+            setLessonVideo(parsedVid);
+            setVideoStatus('Playing cached AI teacher lesson!');
+            foundLocalVideo = true;
+          }
+        }
+      } catch {}
+    }
+    if (!foundLocalVideo) {
+      setLessonVideo(null);
+    }
 
     try {
       const response = await fetch('/api/lessons', {
@@ -627,6 +646,37 @@ export default function Home() {
       setGeneratedLesson(lesson as GeneratedLesson);
       setLessonCached(Boolean(data.cached));
       setLessonPersisted(data.cacheEnabled !== false);
+
+      // 2. If not already found locally, check if video is cached on server without regenerating
+      if (!foundLocalVideo) {
+        fetch('/api/video', {
+          method: 'POST',
+          headers: await apiHeaders(),
+          body: JSON.stringify({
+            grade,
+            stream: selectedStream,
+            subject,
+            chapter,
+            topic: topic.trim(),
+            language: userProfile?.preferred_language || 'English',
+            board: selectedBoard,
+          }),
+        })
+          .then((vRes) => vRes.json())
+          .then((vData) => {
+            if (vData.lessonVideo) {
+              setLessonVideo(vData.lessonVideo);
+              setVideoUrl(vData.videoUrl || '');
+              setVideoStatus('Playing cached AI teacher lesson!');
+              if (typeof window !== 'undefined') {
+                try {
+                  localStorage.setItem(videoKey, JSON.stringify(vData.lessonVideo));
+                } catch {}
+              }
+            }
+          })
+          .catch(() => {});
+      }
 
       if (student) {
         const supabase = getSupabaseBrowser();
@@ -653,10 +703,27 @@ export default function Home() {
     }
   }
 
-  // Check / Create Video (Multi-Board Aware)
+  // Check / Create Video (Multi-Board Aware with Persistent Caching)
   async function checkVideoCache() {
+    const videoKey = `tupan_vid_${selectedBoard}_${selectedGrade}_${selectedSubject}_${selectedChapter}_${selectedTopic.trim()}`.toLowerCase();
+
+    // 1. Instant check in localStorage first!
+    if (typeof window !== 'undefined') {
+      try {
+        const storedVid = localStorage.getItem(videoKey);
+        if (storedVid) {
+          const parsedVid = JSON.parse(storedVid);
+          if (parsedVid && parsedVid.scenes && parsedVid.scenes.length > 0) {
+            setLessonVideo(parsedVid);
+            setVideoStatus('Playing cached AI teacher lesson!');
+            return;
+          }
+        }
+      } catch {}
+    }
+
     setVideoBusy(true);
-    setVideoStatus('Connecting to Tupan AI Video Engine with Professor Tupan…');
+    setVideoStatus('Checking for cached video lecture…');
     const body = {
       grade: selectedGrade,
       stream: selectedStream,
@@ -667,6 +734,7 @@ export default function Home() {
       board: selectedBoard,
     };
     try {
+      // 2. Check Database Cache
       let res = await fetch('/api/video', {
         method: 'POST',
         headers: await apiHeaders(),
@@ -676,9 +744,16 @@ export default function Home() {
       if (data.lessonVideo) {
         setLessonVideo(data.lessonVideo);
         setVideoUrl(data.videoUrl || '');
-        setVideoStatus(data.cached ? 'Playing cached AI teacher lesson!' : 'AI video lecture ready.');
+        setVideoStatus('Playing cached AI teacher lesson!');
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(videoKey, JSON.stringify(data.lessonVideo));
+          } catch {}
+        }
         return;
       }
+
+      // 3. Only generate if no cached video exists anywhere
       setVideoStatus('Generating pedagogical scenes, interactive diagrams & narration with Professor Tupan…');
       res = await fetch('/api/video/generate', {
         method: 'POST',
@@ -689,7 +764,12 @@ export default function Home() {
       if (data.lessonVideo) {
         setLessonVideo(data.lessonVideo);
         setVideoUrl(data.videoUrl || '');
-        setVideoStatus(data.cached ? 'Reused saved video lecture.' : 'New video lecture generated & cached for all students!');
+        setVideoStatus('New video lecture generated & cached!');
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(videoKey, JSON.stringify(data.lessonVideo));
+          } catch {}
+        }
       } else {
         setVideoStatus(data.message || data.error || 'Video rendering adapter is queued.');
       }

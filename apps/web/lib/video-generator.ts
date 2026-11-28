@@ -528,6 +528,32 @@ export async function getOrGenerateVideoLesson(params: {
         contentVersion: '2.5',
       };
     }
+
+    // 1b. Fallback check in cached_lessons
+    const { data: fallbackLesson } = await db
+      .from('cached_lessons')
+      .select('lesson')
+      .eq('cache_key', `vid_${cacheKey}`)
+      .maybeSingle();
+
+    if (fallbackLesson?.lesson?.videoLesson?.scenes) {
+      const vLesson = fallbackLesson.lesson.videoLesson;
+      return {
+        cacheKey,
+        grade,
+        stream,
+        subject,
+        chapter,
+        topic,
+        language,
+        teacher: DEFAULT_TEACHER,
+        totalDuration: vLesson.totalDuration || 204,
+        scenes: vLesson.scenes as VideoScene[],
+        isCached: true,
+        generatedAt: new Date().toISOString(),
+        contentVersion: '2.5',
+      };
+    }
   }
 
   // 2. Generate structured video scenes using Gemini or deterministic engine
@@ -563,6 +589,21 @@ export async function getOrGenerateVideoLesson(params: {
           teacher_avatar_id: DEFAULT_TEACHER.id,
           duration_seconds: totalDuration,
           scenes_data: scenes,
+        },
+        { onConflict: 'cache_key' }
+      );
+
+      // Fallback save to cached_lessons
+      await db.from('cached_lessons').upsert(
+        {
+          cache_key: `vid_${cacheKey}`,
+          grade,
+          subject,
+          chapter,
+          topic,
+          language,
+          prompt_version: '2.5',
+          lesson: { videoLesson: { scenes, totalDuration } },
         },
         { onConflict: 'cache_key' }
       );

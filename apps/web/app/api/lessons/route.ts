@@ -13,8 +13,8 @@ export async function POST(req: Request) {
     const chapter = typeof body.chapter === 'string' ? body.chapter.trim() : '';
     const topic = typeof body.topic === 'string' ? body.topic.trim() : '';
     const language = typeof body.language === 'string' ? body.language.trim().slice(0, 30) : 'English';
-    if (![8, 9, 10, 11, 12].includes(grade) || !subject || !chapter || !topic) {
-      return NextResponse.json({ error: 'Provide class (8–12), subject, chapter and topic.' }, { status: 400 });
+    if (grade < 1 || grade > 12 || !subject || !chapter || !topic) {
+      return NextResponse.json({ error: 'Provide valid class (1–12), subject, chapter and topic.' }, { status: 400 });
     }
     if ([subject, chapter, topic].some(v => v.length > 120)) return NextResponse.json({ error: 'Lesson fields must be under 120 characters.' }, { status: 400 });
     const version = 'lesson-v2';

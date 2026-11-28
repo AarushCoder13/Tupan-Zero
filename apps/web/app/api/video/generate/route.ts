@@ -22,8 +22,8 @@ export async function POST(req: Request) {
 
     const { grade, stream, subject, chapter, topic, language = 'English', board = 'CBSE' } = await req.json();
 
-    if (![8, 9, 10, 11, 12].includes(Number(grade)) || !subject || !chapter || !topic) {
-      return NextResponse.json({ error: 'Provide class (8–12), subject, chapter and topic.' }, { status: 400 });
+    if (Number(grade) < 1 || Number(grade) > 12 || !subject || !chapter || !topic) {
+      return NextResponse.json({ error: 'Provide valid class (1–12), subject, chapter and topic.' }, { status: 400 });
     }
 
     const cacheKey = computeVideoCacheKey({

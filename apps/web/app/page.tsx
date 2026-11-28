@@ -17,6 +17,8 @@ import {
   type BoardName,
 } from '@/lib/course-catalog';
 import AiTeacherVideoPlayer from '@/components/AiTeacherVideoPlayer';
+import SampleTestPaper from '@/components/SampleTestPaper';
+import CreateCustomLectureModal, { type OwnLecture } from '@/components/CreateCustomLectureModal';
 import StudentLoginPage from '@/components/StudentLoginPage';
 import SchoolAuthModal from '@/components/SchoolAuthModal';
 import AccountSettingsModal from '@/components/AccountSettingsModal';
@@ -140,6 +142,8 @@ export default function Home() {
   // Student Modals
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [contentReportOpen, setContentReportOpen] = useState(false);
+  const [createLectureModalOpen, setCreateLectureModalOpen] = useState(false);
+  const [ownLectures, setOwnLectures] = useState<OwnLecture[]>([]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [classDropdownOpen, setClassDropdownOpen] = useState(false);
@@ -150,21 +154,48 @@ export default function Home() {
   // Current Subjects for Selected Board and Grade (filtered by Stream for Classes 11 & 12)
   const currentSubjects = useMemo(() => {
     const list = getCatalogForBoard(selectedBoard, selectedGrade);
+    let filtered = list;
     if (selectedGrade === 11 || selectedGrade === 12) {
-      return list.filter((s) => !s.stream || s.stream === selectedStream);
+      filtered = list.filter((s) => !s.stream || s.stream === selectedStream);
     }
-    return list;
-  }, [selectedBoard, selectedGrade, selectedStream]);
+    const ownLecturesSubject: SubjectCourse = {
+      id: 'cat-own-lectures',
+      subject: 'Own Lectures',
+      icon: '✨',
+      accent: '#7C3AED',
+      bgLight: '#F5F3FF',
+      description: 'Your personal AI video lectures. Request any topic on demand and rewatch anytime.',
+      board: selectedBoard,
+      chapters: ownLectures.length > 0 ? ownLectures.map((l) => l.topic) : ['Custom Lecture Studio'],
+    };
+    return [ownLecturesSubject, ...filtered];
+  }, [selectedBoard, selectedGrade, selectedStream, ownLectures]);
 
   // Current active subject data
   const activeSubjectData = useMemo(() => {
+    if (selectedSubject === 'Own Lectures') {
+      return {
+        id: 'cat-own-lectures',
+        subject: 'Own Lectures',
+        icon: '✨',
+        accent: '#7C3AED',
+        bgLight: '#F5F3FF',
+        description: 'Your personal AI video lectures. Request any topic on demand and rewatch anytime.',
+        board: selectedBoard,
+        chapters: ownLectures.length > 0 ? ownLectures.map((l) => l.topic) : ['Custom Lecture Studio'],
+      };
+    }
     return currentSubjects.find((s) => s.subject === selectedSubject) || currentSubjects[0] || null;
-  }, [currentSubjects, selectedSubject]);
+  }, [currentSubjects, selectedSubject, selectedBoard, ownLectures]);
 
   // Topics for the selected chapter
   const currentChapterTopics = useMemo(() => {
+    if (selectedSubject === 'Own Lectures') {
+      const match = ownLectures.find((l) => l.topic.toLowerCase() === selectedChapter.toLowerCase() || l.chapter.toLowerCase() === selectedChapter.toLowerCase());
+      return match ? [match.topic] : [selectedChapter];
+    }
     return getTopicsForChapter(selectedChapter);
-  }, [selectedChapter]);
+  }, [selectedChapter, selectedSubject, ownLectures]);
 
   // Previous & Next Topic Index in the chapter
   const currentTopicIndex = useMemo(() => {
@@ -286,6 +317,36 @@ export default function Home() {
 
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  // Load Own Lectures from LocalStorage
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const stored = localStorage.getItem('tupan_own_lectures');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          setOwnLectures(parsed);
+        }
+      }
+    } catch {}
+  }, []);
+
+  const handleOwnLectureCreated = (newLecture: OwnLecture) => {
+    setOwnLectures((prev) => {
+      const filtered = prev.filter((l) => l.topic.toLowerCase() !== newLecture.topic.toLowerCase());
+      return [newLecture, ...filtered];
+    });
+    setSelectedGrade(newLecture.grade);
+    setSelectedSubject('Own Lectures');
+    setSelectedChapter(newLecture.topic);
+    setSelectedTopic(newLecture.topic);
+    if (newLecture.videoLesson) {
+      setLessonVideo(newLecture.videoLesson);
+      setVideoStatus('Playing your custom AI video lecture!');
+    }
+    setView('lesson-view');
+  };
 
   // Sync Profile, Progress, Recommendations, Bookmarks, and Notes from Database
   useEffect(() => {
@@ -413,6 +474,19 @@ export default function Home() {
   // Navigate to Subject
   function openSubject(subjectName: string) {
     setSelectedSubject(subjectName);
+    if (subjectName === 'Own Lectures') {
+      if (ownLectures.length > 0) {
+        setSelectedChapter(ownLectures[0].topic);
+        setExpandedChapter(ownLectures[0].topic);
+        setSelectedTopic(ownLectures[0].topic);
+      } else {
+        setSelectedChapter('Custom Lecture Studio');
+        setExpandedChapter('Custom Lecture Studio');
+        setSelectedTopic('Custom Lecture Studio');
+      }
+      setView('courses');
+      return;
+    }
     const sub = currentSubjects.find((s) => s.subject === subjectName) || (COURSE_CATALOG[selectedGrade] || []).find((s) => s.subject === subjectName);
     if (sub && sub.chapters.length > 0) {
       setSelectedChapter(sub.chapters[0]);
@@ -573,9 +647,21 @@ export default function Home() {
     setVideoUrl('');
     setQuizAnswers({});
 
-    // 1. Check if video is already cached in localStorage for instant playback
-    const videoKey = `tupan_vid_${selectedBoard}_${grade}_${subject}_${chapter}_${topic.trim()}`.toLowerCase();
+    // 1. Check if video is already cached in localStorage or Own Lectures for instant playback
     let foundLocalVideo = false;
+
+    if (subject === 'Own Lectures') {
+      const custom = ownLectures.find(
+        (l) => l.topic.toLowerCase() === topic.toLowerCase() || l.chapter.toLowerCase() === chapter.toLowerCase()
+      );
+      if (custom && custom.videoLesson) {
+        setLessonVideo(custom.videoLesson);
+        setVideoStatus('Playing your custom AI video lecture!');
+        foundLocalVideo = true;
+      }
+    }
+
+    const videoKey = `tupan_vid_${selectedBoard}_${grade}_${subject}_${chapter}_${topic.trim()}`.toLowerCase();
     if (typeof window !== 'undefined') {
       try {
         const storedVid = localStorage.getItem(videoKey);
@@ -1039,7 +1125,7 @@ export default function Home() {
             </button>
 
             <button
-              className={`nav-item ${view === 'courses' ? 'active' : ''}`}
+              className={`nav-item ${view === 'courses' && selectedSubject !== 'Own Lectures' ? 'active' : ''}`}
               onClick={() => {
                 setView('courses');
                 setMobileMenuOpen(false);
@@ -1047,6 +1133,18 @@ export default function Home() {
             >
               <span className="nav-item-icon">📚</span>
               <span>Subjects & Chapters</span>
+            </button>
+
+            <button
+              className={`nav-item ${view === 'courses' && selectedSubject === 'Own Lectures' ? 'active' : ''}`}
+              onClick={() => {
+                openSubject('Own Lectures');
+                setMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-item-icon">✨</span>
+              <span>Own Lectures</span>
+              {ownLectures.length > 0 && <span className="nav-badge-pill">{ownLectures.length}</span>}
             </button>
 
             <button
@@ -1255,6 +1353,20 @@ export default function Home() {
             </button>
 
             <div className="topbar-right">
+              <button
+                className="doubt-shortcut-btn"
+                onClick={() => setCreateLectureModalOpen(true)}
+                style={{
+                  background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)',
+                  color: '#FFFFFF',
+                  borderColor: 'transparent',
+                  boxShadow: '0 2px 8px rgba(124, 58, 237, 0.25)',
+                }}
+              >
+                <span>✨</span>
+                <span>Create AI Lecture</span>
+              </button>
+
               {progressStats.completed > 0 && (
                 <div className="streak-pill">
                   <span className="streak-icon">✓</span>
@@ -1478,6 +1590,79 @@ export default function Home() {
                     <div className="subject-accent-line" style={{ background: sub.accent }} />
                   </div>
                 ))}
+              </div>
+
+              {/* Own Lectures Section on Dashboard */}
+              <div style={{ marginTop: '28px' }}>
+                <div className="section-header-row">
+                  <div>
+                    <h3>✨ Own Lectures {ownLectures.length > 0 ? `(${ownLectures.length})` : ''}</h3>
+                    <p>Custom AI video lessons created on topics you requested</p>
+                  </div>
+                  <button
+                    className="ask-doubt-btn"
+                    style={{ fontSize: '12px', padding: '6px 14px' }}
+                    onClick={() => setCreateLectureModalOpen(true)}
+                  >
+                    + Ask AI to Make a Lecture
+                  </button>
+                </div>
+
+                {ownLectures.length > 0 ? (
+                  <div className="bookmarks-grid">
+                    {ownLectures.map((lec) => (
+                      <div
+                        key={lec.id}
+                        className="bookmark-card"
+                        onClick={() => {
+                          setSelectedGrade(lec.grade);
+                          setSelectedSubject('Own Lectures');
+                          openLesson(lec.topic, lec.topic);
+                        }}
+                      >
+                        <div className="bookmark-card-top">
+                          <span className="search-type-badge topic" style={{ background: '#F5F3FF', color: '#7C3AED' }}>
+                            Class {lec.grade} · {lec.subject}
+                          </span>
+                          <span style={{ fontSize: '12px', color: '#7C3AED', fontWeight: 700 }}>▶ Watch Video</span>
+                        </div>
+                        <div className="bookmark-card-title">{lec.topic}</div>
+                        <div className="bookmark-card-sub">Custom AI Lecture · {new Date(lec.created_at).toLocaleDateString()}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      background: 'linear-gradient(135deg, rgba(124, 58, 237, 0.05) 0%, rgba(79, 70, 229, 0.05) 100%)',
+                      border: '1px dashed #CBD5E1',
+                      borderRadius: '16px',
+                      padding: '24px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '16px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <strong style={{ fontSize: '14px', color: '#1E293B', display: 'block', marginBottom: '4px' }}>
+                        Need a lecture on a topic not listed in your curriculum?
+                      </strong>
+                      <span style={{ fontSize: '13px', color: '#64748B' }}>
+                        Tell AI Professor Tupan what you want to learn. He will build a full 3D interactive video lecture and store it here.
+                      </span>
+                    </div>
+                    <button
+                      className="resume-btn"
+                      style={{ padding: '8px 18px', fontSize: '13px' }}
+                      onClick={() => setCreateLectureModalOpen(true)}
+                    >
+                      <span>Create AI Lecture</span>
+                      <span>→</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Recent Lessons Studied Section */}
@@ -1729,10 +1914,83 @@ export default function Home() {
                 </button>
               </div>
 
+              {/* Special Banner for Own Lectures */}
+              {selectedSubject === 'Own Lectures' && (
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)',
+                    borderRadius: '16px',
+                    padding: '20px 24px',
+                    color: '#FFFFFF',
+                    marginBottom: '20px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                  }}
+                >
+                  <div>
+                    <h3 style={{ margin: '0 0 4px', fontSize: '18px', fontWeight: 800 }}>
+                      ✨ Your Personal AI Video Lectures
+                    </h3>
+                    <p style={{ margin: 0, fontSize: '13px', opacity: 0.9 }}>
+                      Topics requested by you. Full 3D AI Teacher whiteboard & audio narration, stored here forever.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setCreateLectureModalOpen(true)}
+                    style={{
+                      background: '#FFFFFF',
+                      color: '#4F46E5',
+                      border: 'none',
+                      borderRadius: '10px',
+                      padding: '9px 18px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                    }}
+                  >
+                    + Ask AI to Make a Lecture
+                  </button>
+                </div>
+              )}
+
               {/* Chapters List (Screenshot 3: Numbered cards with bottom accent line) */}
               {subjectTab === 'chapters' && (
                 <div className="chapter-list-wrap">
+                  {selectedSubject === 'Own Lectures' && ownLectures.length === 0 && (
+                    <div
+                      style={{
+                        background: '#FFFFFF',
+                        borderRadius: '16px',
+                        padding: '40px 20px',
+                        textAlign: 'center',
+                        border: '1px dashed #CBD5E1',
+                        margin: '16px 0',
+                      }}
+                    >
+                      <div style={{ fontSize: '36px', marginBottom: '8px' }}>✨</div>
+                      <h3 style={{ margin: '0 0 6px', fontSize: '17px', fontWeight: 800, color: '#0F172A' }}>
+                        No Custom Lectures Created Yet
+                      </h3>
+                      <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#64748B', maxWidth: '400px', marginLeft: 'auto', marginRight: 'auto' }}>
+                        Want to learn something outside your standard curriculum? Click below to tell AI Professor Tupan what you want him to teach!
+                      </p>
+                      <button
+                        onClick={() => setCreateLectureModalOpen(true)}
+                        className="resume-btn"
+                        style={{ padding: '10px 22px', fontSize: '13px' }}
+                      >
+                        <span>+ Create Your First Lecture</span>
+                        <span>→</span>
+                      </button>
+                    </div>
+                  )}
+
                   {(activeSubjectData?.chapters || []).map((ch, idx) => {
+                    if (selectedSubject === 'Own Lectures' && ownLectures.length === 0) return null;
                     const chNum = (idx + 1).toString().padStart(2, '0');
                     const isExpanded = expandedChapter === ch;
                     const topics = getTopicsForChapter(ch);
@@ -2251,6 +2509,18 @@ export default function Home() {
                   </div>
                 )}
 
+                {/* Official Board Exam Sample Test Paper with AI Examiner Grading */}
+                <div style={{ marginTop: '32px' }}>
+                  <SampleTestPaper
+                    grade={selectedGrade}
+                    board={selectedBoard}
+                    subject={selectedSubject}
+                    chapter={selectedChapter}
+                    topic={selectedTopic}
+                    apiHeaders={apiHeaders}
+                  />
+                </div>
+
                 {/* Floating Bottom Action Dock (Reference Screenshots 4 & 5) */}
                 <div className="lesson-floating-dock">
                   <button
@@ -2764,6 +3034,16 @@ export default function Home() {
         grade={selectedGrade}
         board={selectedBoard}
         apiHeaders={apiHeaders}
+      />
+
+      {/* Create Custom AI Lecture Modal ("Own Lectures") */}
+      <CreateCustomLectureModal
+        isOpen={createLectureModalOpen}
+        onClose={() => setCreateLectureModalOpen(false)}
+        defaultGrade={selectedGrade}
+        defaultBoard={selectedBoard}
+        apiHeaders={apiHeaders}
+        onCreated={handleOwnLectureCreated}
       />
     </div>
   );

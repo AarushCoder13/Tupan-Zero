@@ -2876,3 +2876,33 @@ body {
   border-radius: 16px 16px 16px 4px;
 }
 
+/* Fullscreen Immersion for AI Teacher Video Player */
+.tupan-video-player-container:fullscreen,
+.tupan-video-player-container:-webkit-full-screen,
+.tupan-video-player-container.fullscreen-mode {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  z-index: 999999 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  background: #0B0F19 !important;
+}
+
+.tupan-video-player-container:fullscreen .video-stage-grid,
+.tupan-video-player-container:-webkit-full-screen .video-stage-grid,
+.tupan-video-player-container.fullscreen-mode .video-stage-grid {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  height: calc(100vh - 120px) !important;
+}
+

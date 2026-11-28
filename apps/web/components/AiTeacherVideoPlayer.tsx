@@ -40,6 +40,14 @@ export default function AiTeacherVideoPlayer({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [selectedPracticeOption, setSelectedPracticeOption] = useState<string | null>(null);
 
+  // Hands-free Voice Doubt Solver State
+  const [voiceDoubtOpen, setVoiceDoubtOpen] = useState(false);
+  const [isListeningDoubt, setIsListeningDoubt] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState('');
+  const [voiceAnswer, setVoiceAnswer] = useState('');
+  const [voiceThinking, setVoiceThinking] = useState(false);
+  const speechRecognitionRef = useRef<any>(null);
+
   // Character animation state
   const [isBlinking, setIsBlinking] = useState<boolean>(false);
   const [isTalking, setIsTalking] = useState<boolean>(false);
@@ -232,13 +240,134 @@ export default function AiTeacherVideoPlayer({
     return cues.find((c) => sceneElapsed >= c.start && sceneElapsed <= c.end)?.text || null;
   }, [subtitlesEnabled, activeScene, sceneElapsed]);
 
+  // Sync native fullscreen changes (e.g. Esc key pressed)
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+    };
+  }, []);
+
   // Fullscreen Toggle
   const toggleFullscreen = () => {
     if (!playerContainerRef.current) return;
-    if (!document.fullscreenElement) {
-      playerContainerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    if (!document.fullscreenElement && !isFullscreen) {
+      if (playerContainerRef.current.requestFullscreen) {
+        playerContainerRef.current
+          .requestFullscreen()
+          .then(() => setIsFullscreen(true))
+          .catch(() => setIsFullscreen(true));
+      } else {
+        setIsFullscreen(true);
+      }
     } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => setIsFullscreen(false));
+      } else {
+        setIsFullscreen(false);
+      }
+    }
+  };
+
+  // Start Voice Doubt (Pauses Video and Listens)
+  const startVoiceDoubt = () => {
+    if (isPlaying) {
+      setIsPlaying(false);
+      stopSpeech();
+    }
+    setVoiceDoubtOpen(true);
+    setVoiceTranscript('');
+    setVoiceAnswer('');
+    setVoiceThinking(false);
+    setIsListeningDoubt(true);
+
+    const SpeechRecognition =
+      (typeof window !== 'undefined' && ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition)) || null;
+
+    if (!SpeechRecognition) {
+      alert('Speech recognition is not supported in this browser. Please use Chrome, Edge, Safari, or Brave.');
+      setIsListeningDoubt(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = subtitleLanguage === 'Hindi' ? 'hi-IN' : 'en-IN';
+      recognition.continuous = false;
+      recognition.interimResults = true;
+
+      recognition.onresult = (event: any) => {
+        const transcript = Array.from(event.results)
+          .map((res: any) => res[0]?.transcript || '')
+          .join('');
+        setVoiceTranscript(transcript);
+      };
+
+      recognition.onerror = () => {
+        setIsListeningDoubt(false);
+      };
+
+      recognition.onend = () => {
+        setIsListeningDoubt(false);
+      };
+
+      recognition.start();
+      speechRecognitionRef.current = recognition;
+    } catch {
+      setIsListeningDoubt(false);
+    }
+  };
+
+  // Stop Voice Recognition and Submit Question to AI Tutor
+  const stopVoiceDoubtAndAsk = async (textToSubmit?: string) => {
+    if (speechRecognitionRef.current) {
+      try {
+        speechRecognitionRef.current.stop();
+      } catch {}
+    }
+    setIsListeningDoubt(false);
+
+    const question = (textToSubmit || voiceTranscript).trim();
+    if (!question) return;
+
+    setVoiceThinking(true);
+    setVoiceAnswer('');
+
+    try {
+      const res = await fetch('/api/tutor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          grade,
+          subject,
+          question: `Context: Student watching Class ${grade} ${subject} video on "${topic}" (Chapter: ${chapter}). Student voice doubt: ${question}`,
+        }),
+      });
+
+      const data = await res.json();
+      const answer = data.answer || 'I am here to help. Could you please repeat your question?';
+      setVoiceAnswer(answer);
+
+      // Read answer aloud with voice TTS
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(answer.replace(/[#*`_]/g, ''));
+        utter.rate = 1.0;
+        utter.pitch = 1.0;
+        const voices = window.speechSynthesis.getVoices();
+        const indianVoice = voices.find((v) => v.lang.includes('en-IN') || v.name.includes('India'));
+        if (indianVoice) utter.voice = indianVoice;
+        window.speechSynthesis.speak(utter);
+      }
+    } catch {
+      setVoiceAnswer('Could not reach the tutor service right now. Please try again or resume video.');
+    } finally {
+      setVoiceThinking(false);
     }
   };
 
@@ -434,6 +563,7 @@ export default function AiTeacherVideoPlayer({
       ) : (
         // Active Interactive Presentation Stage
         <div
+          className="video-stage-grid"
           style={{
             position: 'relative',
             minHeight: '460px',
@@ -955,21 +1085,264 @@ export default function AiTeacherVideoPlayer({
               {subtitleLanguage === 'English' ? 'EN 🇬🇧' : 'HI 🇮🇳'}
             </button>
 
+            {/* Voice Mic Doubt Button */}
+            <button
+              onClick={startVoiceDoubt}
+              title="Speak your doubt into the mic - Professor Tupan answers by voice"
+              style={{
+                background: 'linear-gradient(135deg, #7C3AED 0%, #4338CA 100%)',
+                border: 'none',
+                color: '#FFFFFF',
+                borderRadius: '8px',
+                padding: '5px 12px',
+                fontSize: '12px',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(124, 58, 237, 0.4)',
+              }}
+            >
+              <span>🎙️</span>
+              <span>Ask Doubt (Voice)</span>
+            </button>
+
             {/* Fullscreen Toggle */}
             <button
               onClick={toggleFullscreen}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Watch in Fullscreen'}
               style={{
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: isFullscreen ? '#4F46E5' : 'rgba(255, 255, 255, 0.08)',
                 border: 'none',
-                color: '#CBD5E1',
-                borderRadius: '6px',
-                padding: '4px 8px',
+                color: '#FFFFFF',
+                borderRadius: '8px',
+                padding: '5px 12px',
                 fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <span>{isFullscreen ? '✕' : '⛶'}</span>
+              <span>{isFullscreen ? 'Exit' : 'Full Screen'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* HANDS-FREE VOICE DOUBT MODAL OVERLAY */}
+      {voiceDoubtOpen && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: 'rgba(11, 15, 25, 0.94)',
+            backdropFilter: 'blur(10px)',
+            zIndex: 100,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '24px',
+            textAlign: 'center',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '560px',
+              backgroundColor: '#1E293B',
+              border: '1px solid rgba(124, 58, 237, 0.4)',
+              borderRadius: '20px',
+              padding: '28px 24px',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
+              position: 'relative',
+            }}
+          >
+            <button
+              onClick={() => {
+                if (speechRecognitionRef.current) {
+                  try { speechRecognitionRef.current.stop(); } catch {}
+                }
+                setVoiceDoubtOpen(false);
+                if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                  window.speechSynthesis.cancel();
+                }
+              }}
+              style={{
+                position: 'absolute',
+                top: '14px',
+                right: '16px',
+                background: 'none',
+                border: 'none',
+                color: '#94A3B8',
+                fontSize: '18px',
                 cursor: 'pointer',
               }}
             >
-              {isFullscreen ? '⤢' : '⛶'}
+              ✕
             </button>
+
+            {/* Pulsing Mic Icon */}
+            <div
+              onClick={() => {
+                if (isListeningDoubt) {
+                  stopVoiceDoubtAndAsk();
+                } else {
+                  startVoiceDoubt();
+                }
+              }}
+              style={{
+                width: '72px',
+                height: '72px',
+                borderRadius: '50%',
+                background: isListeningDoubt
+                  ? 'radial-gradient(circle, #EF4444 0%, #B91C1C 100%)'
+                  : 'radial-gradient(circle, #7C3AED 0%, #4F46E5 100%)',
+                display: 'grid',
+                placeItems: 'center',
+                margin: '0 auto 16px',
+                cursor: 'pointer',
+                boxShadow: isListeningDoubt
+                  ? '0 0 0 10px rgba(239, 68, 68, 0.25), 0 0 0 20px rgba(239, 68, 68, 0.1)'
+                  : '0 0 0 10px rgba(124, 58, 237, 0.25)',
+                transition: 'all 0.3s ease',
+              }}
+            >
+              <span style={{ fontSize: '28px' }}>🎙️</span>
+            </div>
+
+            <h4 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 800, color: '#FFFFFF' }}>
+              {isListeningDoubt
+                ? 'Listening to your doubt…'
+                : voiceThinking
+                ? 'Professor Tupan is formulating explanation…'
+                : voiceAnswer
+                ? 'Professor Tupan\'s Answer'
+                : 'Ask a Voice Doubt'}
+            </h4>
+
+            {isListeningDoubt && (
+              <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#CBD5E1' }}>
+                Speak clearly into your microphone. Say anything you didn't understand in <em>{topic}</em>.
+              </p>
+            )}
+
+            {/* Live Spoken Transcript */}
+            <div
+              style={{
+                background: '#0F172A',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: '12px',
+                padding: '12px 16px',
+                minHeight: '60px',
+                maxHeight: '120px',
+                overflowY: 'auto',
+                color: voiceTranscript ? '#F8FAFC' : '#64748B',
+                fontSize: '14px',
+                fontStyle: voiceTranscript ? 'normal' : 'italic',
+                marginBottom: '16px',
+                textAlign: 'left',
+              }}
+            >
+              {voiceTranscript || 'Your spoken words will appear here in real-time…'}
+            </div>
+
+            {/* Spoken Action Button */}
+            {isListeningDoubt && (
+              <button
+                onClick={() => stopVoiceDoubtAndAsk()}
+                disabled={!voiceTranscript}
+                style={{
+                  background: voiceTranscript ? '#10B981' : '#475569',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  fontSize: '13px',
+                  padding: '10px 20px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  cursor: voiceTranscript ? 'pointer' : 'not-allowed',
+                  marginBottom: '10px',
+                }}
+              >
+                ✓ Done Speaking — Get Answer
+              </button>
+            )}
+
+            {/* Voice Answer Box */}
+            {voiceAnswer && (
+              <div
+                style={{
+                  background: 'rgba(79, 70, 229, 0.15)',
+                  border: '1px solid rgba(124, 58, 237, 0.4)',
+                  borderRadius: '14px',
+                  padding: '16px',
+                  textAlign: 'left',
+                  maxHeight: '220px',
+                  overflowY: 'auto',
+                  marginBottom: '16px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '14px' }}>🔊</span>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#C4B5FD' }}>
+                    Reading answer aloud via Professor Tupan voice
+                  </span>
+                </div>
+                <div style={{ fontSize: '13px', color: '#E2E8F0', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                  {voiceAnswer}
+                </div>
+              </div>
+            )}
+
+            {/* Action Buttons to Resume */}
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              {!isListeningDoubt && (
+                <button
+                  onClick={startVoiceDoubt}
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.1)',
+                    color: '#CBD5E1',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    padding: '8px 16px',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(255,255,255,0.15)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🎙️ Ask Another Question
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  setVoiceDoubtOpen(false);
+                  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                  setIsPlaying(true);
+                  if (activeScene) {
+                    playSceneNarration(activeScene);
+                  }
+                }}
+                style={{
+                  background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+                  color: '#FFFFFF',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  padding: '8px 20px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                ▶ Resume Video
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1268,20 +1268,36 @@ export default function Home() {
         <aside className={`tupan-sidebar ${mobileMenuOpen ? 'open' : ''}`}>
           <div
             className="brand-header"
-            onClick={() => {
-              setView('dashboard');
-              setMobileMenuOpen(false);
-            }}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}
           >
-            <div className="mascot-icon">
-              <img src="/logo.png" alt="Tupan Zero" className="mascot-logo-img" />
+            <div
+              style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0, cursor: 'pointer' }}
+              onClick={() => {
+                setView('dashboard');
+                setMobileMenuOpen(false);
+              }}
+            >
+              <div className="mascot-icon">
+                <img src="/logo.png" alt="Tupan Zero" className="mascot-logo-img" />
+              </div>
+              <div className="brand-text">
+                <h1>
+                  Tupan <span>Zero</span>
+                </h1>
+                <small>AI 1-1 TUTOR PLATFORM</small>
+              </div>
             </div>
-            <div className="brand-text">
-              <h1>
-                Tupan <span>Zero</span>
-              </h1>
-              <small>AI 1-1 TUTOR PLATFORM</small>
-            </div>
+            <button
+              type="button"
+              className="sidebar-close-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMobileMenuOpen(false);
+              }}
+              aria-label="Close Navigation"
+            >
+              ✕
+            </button>
           </div>
 
           <div className="sidebar-section-title">EDUCATION BOARD</div>
@@ -1483,8 +1499,17 @@ export default function Home() {
           {/* TOP APP BAR */}
           <header className="topbar-header">
             <div className="topbar-left">
-              <button className="mobile-toggle-btn" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
-                ☰
+              <button
+                type="button"
+                aria-label="Open Navigation Menu"
+                className="mobile-toggle-btn"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMobileMenuOpen((open) => !open);
+                }}
+              >
+                <span>☰</span>
               </button>
 
               <div className="relative">

@@ -52,6 +52,7 @@ export default function AiTeacherVideoPlayer({
   const [isBlinking, setIsBlinking] = useState<boolean>(false);
   const [isTalking, setIsTalking] = useState<boolean>(false);
   const [isRotatedLandscape, setIsRotatedLandscape] = useState<boolean>(false);
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(true);
 
   // Player Container Ref
   const playerContainerRef = useRef<HTMLDivElement>(null);
@@ -122,44 +123,76 @@ export default function AiTeacherVideoPlayer({
     }
   }, [lessonVideo?.cacheKey, totalElapsed]);
 
+  // Preload speech synthesis voices on mount
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.getVoices();
+      };
+    }
+  }, []);
+
   // Stop Web Speech
   const stopSpeech = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
     }
     setIsTalking(false);
   }, []);
 
-  // Play Speech Narration for current scene
+  // Play Speech Narration for current scene (mobile-optimized with resume & language fallback)
   const playSceneNarration = useCallback(
     (scene: VideoScene) => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
+      if (typeof window === 'undefined' || !('speechSynthesis' in window) || !voiceEnabled) return;
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
 
-      const text =
-        subtitleLanguage === 'Hindi' && scene.narrationHindi
+      const rawText =
+        (subtitleLanguage === 'Hindi' && scene.narrationHindi
           ? scene.narrationHindi
-          : scene.narration;
+          : scene.narration) ||
+        scene.title ||
+        '';
 
-      const utterance = new SpeechSynthesisUtterance(text);
+      if (!rawText.trim()) return;
+
+      const utterance = new SpeechSynthesisUtterance(rawText);
       utterance.rate = playbackSpeed * 0.95; // Calm, clear teacher pacing
       utterance.pitch = 1.0;
 
-      // Select natural voice if available
-      const voices = window.speechSynthesis.getVoices();
-      if (subtitleLanguage === 'Hindi') {
-        const hiVoice = voices.find((v) => v.lang.includes('hi') || v.name.includes('Hindi'));
-        if (hiVoice) utterance.voice = hiVoice;
-      } else {
-        const enVoice = voices.find(
-          (v) =>
-            v.lang.includes('en-IN') ||
-            v.lang.includes('en-GB') ||
-            v.name.includes('Natural') ||
-            v.name.includes('Google')
-        );
-        if (enVoice) utterance.voice = enVoice;
-      }
+      // Detect available voices on this device
+      let chosenLang = subtitleLanguage === 'Hindi' ? 'hi-IN' : 'en-US';
+      try {
+        const voices = window.speechSynthesis.getVoices();
+        if (voices && voices.length > 0) {
+          if (subtitleLanguage === 'Hindi') {
+            const hiVoice = voices.find((v) => v.lang.toLowerCase().includes('hi') || v.name.toLowerCase().includes('hindi'));
+            if (hiVoice) {
+              utterance.voice = hiVoice;
+              chosenLang = hiVoice.lang;
+            }
+          } else {
+            const enVoice = voices.find(
+              (v) =>
+                v.lang.toLowerCase().includes('en-in') ||
+                v.lang.toLowerCase().includes('en-us') ||
+                v.lang.toLowerCase().includes('en-gb') ||
+                v.name.toLowerCase().includes('natural') ||
+                v.name.toLowerCase().includes('google') ||
+                v.lang.toLowerCase().startsWith('en')
+            );
+            if (enVoice) {
+              utterance.voice = enVoice;
+              chosenLang = enVoice.lang;
+            }
+          }
+        }
+      } catch {}
+      utterance.lang = chosenLang;
 
       utterance.onstart = () => {
         setIsTalking(true);
@@ -169,23 +202,61 @@ export default function AiTeacherVideoPlayer({
         setIsTalking(false);
       };
 
-      utterance.onerror = () => {
+      utterance.onerror = (e) => {
+        console.log('Speech utterance error/pause:', e);
         setIsTalking(false);
+        // Fallback retry with generic en-US if specific device language pack was missing
+        if (e && (e as any).error === 'language-unavailable' && utterance.lang !== 'en-US') {
+          try {
+            const fallbackUtt = new SpeechSynthesisUtterance(rawText);
+            fallbackUtt.rate = playbackSpeed * 0.95;
+            fallbackUtt.lang = 'en-US';
+            fallbackUtt.onstart = () => setIsTalking(true);
+            fallbackUtt.onend = () => setIsTalking(false);
+            (window as any).__tupanUtterance = fallbackUtt;
+            window.speechSynthesis.speak(fallbackUtt);
+          } catch {}
+        }
       };
 
       speechRef.current = utterance;
-      window.speechSynthesis.speak(utterance);
+      (window as any).__tupanUtterance = utterance; // Prevent mobile V8 garbage collection
+
+      // Mobile Chrome / WebView delay fix with explicit resume
+      setTimeout(() => {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+            window.speechSynthesis.speak(utterance);
+          } catch (err) {
+            console.log('Speech synthesis speak error:', err);
+          }
+        }
+      }, 60);
     },
-    [playbackSpeed, subtitleLanguage]
+    [playbackSpeed, subtitleLanguage, voiceEnabled]
   );
 
-  // Play / Pause Toggle
+  // Play / Pause Toggle (with audio context warm-up for mobile)
   const togglePlay = () => {
     if (isPlaying) {
       setIsPlaying(false);
       stopSpeech();
     } else {
       setIsPlaying(true);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try {
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+          // Mobile audio gesture warm-up
+          const warmup = new SpeechSynthesisUtterance('');
+          warmup.volume = 0;
+          window.speechSynthesis.speak(warmup);
+        } catch {}
+      }
       if (activeScene) {
         playSceneNarration(activeScene);
       }
@@ -241,6 +312,31 @@ export default function AiTeacherVideoPlayer({
     return cues.find((c) => sceneElapsed >= c.start && sceneElapsed <= c.end)?.text || null;
   }, [subtitlesEnabled, activeScene, sceneElapsed]);
 
+  // Exit Fullscreen cleanly (restoring orientation and history)
+  const exitFullscreenMode = useCallback(async (popHistory = true) => {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      } else if ((document as any).webkitExitFullscreen) {
+        await (document as any).webkitExitFullscreen();
+      }
+    } catch {}
+    setIsFullscreen(false);
+    setIsRotatedLandscape(false);
+
+    if (typeof window !== 'undefined' && 'orientation' in screen && (screen.orientation as any)?.unlock) {
+      try {
+        (screen.orientation as any).unlock();
+      } catch {}
+    }
+
+    if (popHistory && typeof window !== 'undefined' && window.history.state?.tupanFs) {
+      try {
+        window.history.back();
+      } catch {}
+    }
+  }, []);
+
   // Sync native fullscreen changes (e.g. Esc key pressed)
   useEffect(() => {
     const handleFsChange = () => {
@@ -263,10 +359,26 @@ export default function AiTeacherVideoPlayer({
     };
   }, []);
 
+  // Intercept Android hardware Back button / gesture so it exits fullscreen instead of closing the app!
+  useEffect(() => {
+    const handlePopState = () => {
+      if (isFullscreen || isRotatedLandscape) {
+        exitFullscreenMode(false);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [isFullscreen, isRotatedLandscape, exitFullscreenMode]);
+
   // Fullscreen Toggle & Landscape Rotation ("slanted" / landscape mode)
   const toggleFullscreen = async () => {
     if (!playerContainerRef.current) return;
     if (!document.fullscreenElement && !isFullscreen) {
+      // 1. Push a history state so pressing Android Back exits fullscreen instead of closing the app
+      try {
+        window.history.pushState({ tupanFs: true }, '');
+      } catch {}
+
       try {
         if (playerContainerRef.current.requestFullscreen) {
           await playerContainerRef.current.requestFullscreen();
@@ -278,7 +390,7 @@ export default function AiTeacherVideoPlayer({
       }
       setIsFullscreen(true);
 
-      // 1. Auto-rotate screen to landscape orientation
+      // 2. Auto-rotate screen to landscape orientation
       let locked = false;
       if (typeof window !== 'undefined' && 'orientation' in screen && (screen.orientation as any)?.lock) {
         try {
@@ -289,26 +401,12 @@ export default function AiTeacherVideoPlayer({
         }
       }
 
-      // 2. Fallback CSS rotation on portrait phones if orientation lock is not supported or failed
+      // 3. Fallback CSS rotation on portrait phones if orientation lock is not supported or failed
       if (!locked && typeof window !== 'undefined' && window.innerWidth < 900 && window.innerHeight > window.innerWidth) {
         setIsRotatedLandscape(true);
       }
     } else {
-      try {
-        if (document.fullscreenElement && document.exitFullscreen) {
-          await document.exitFullscreen();
-        } else if ((document as any).webkitExitFullscreen) {
-          await (document as any).webkitExitFullscreen();
-        }
-      } catch {}
-      setIsFullscreen(false);
-      setIsRotatedLandscape(false);
-
-      if (typeof window !== 'undefined' && 'orientation' in screen && (screen.orientation as any)?.unlock) {
-        try {
-          (screen.orientation as any).unlock();
-        } catch {}
-      }
+      exitFullscreenMode(true);
     }
   };
 
@@ -473,6 +571,35 @@ export default function AiTeacherVideoPlayer({
         border: '1px solid rgba(124, 58, 237, 0.25)',
       }}
     >
+      {/* Quick Floating Exit Fullscreen Button */}
+      {(isFullscreen || isRotatedLandscape) && (
+        <button
+          onClick={() => exitFullscreenMode(true)}
+          title="Exit Fullscreen Mode"
+          style={{
+            position: 'absolute',
+            top: '10px',
+            right: '10px',
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.85)',
+            border: '1.5px solid rgba(255, 255, 255, 0.3)',
+            backdropFilter: 'blur(8px)',
+            color: '#FFFFFF',
+            borderRadius: '20px',
+            padding: '6px 12px',
+            fontSize: '12px',
+            fontWeight: 800,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            boxShadow: '0 4px 16px rgba(0, 0, 0, 0.5)',
+          }}
+        >
+          <span>✕</span>
+          <span>Exit Full</span>
+        </button>
+      )}
       {/* Top HUD Header */}
       <div
         className="video-hud-header"
@@ -1131,6 +1258,43 @@ export default function AiTeacherVideoPlayer({
                 }}
               >
                 {subtitleLanguage === 'English' ? 'EN' : 'HI'}
+              </button>
+
+              {/* Voice Sound Toggle Button */}
+              <button
+                onClick={() => {
+                  const next = !voiceEnabled;
+                  setVoiceEnabled(next);
+                  if (!next) {
+                    stopSpeech();
+                  } else {
+                    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                      try {
+                        window.speechSynthesis.resume();
+                      } catch {}
+                    }
+                    if (activeScene) {
+                      playSceneNarration(activeScene);
+                    }
+                  }
+                }}
+                title={voiceEnabled ? 'Mute AI Teacher Voice' : 'Unmute AI Teacher Voice'}
+                style={{
+                  background: voiceEnabled ? 'rgba(124, 58, 237, 0.25)' : 'rgba(255, 255, 255, 0.08)',
+                  border: voiceEnabled ? '1px solid #7C3AED' : '1px solid rgba(255, 255, 255, 0.1)',
+                  color: voiceEnabled ? '#DDD6FE' : '#94A3B8',
+                  borderRadius: '6px',
+                  padding: '4px 7px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '3px',
+                }}
+              >
+                <span>{voiceEnabled ? '🔊' : '🔇'}</span>
+                <span>{voiceEnabled ? 'Voice' : 'Mute'}</span>
               </button>
 
               {/* Voice Mic Doubt Button */}

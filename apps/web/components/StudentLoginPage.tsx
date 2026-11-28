@@ -137,10 +137,12 @@ export default function StudentLoginPage({
     }
 
     try {
+      const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : undefined;
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
         options: {
+          emailRedirectTo: redirectUrl,
           data: {
             name: name.trim() || 'Student',
             grade,
@@ -154,6 +156,24 @@ export default function StudentLoginPage({
       if (signUpError) throw signUpError;
 
       if (data.user && !data.session) {
+        // Attempt immediate sign-in in case email confirmation is not required
+        try {
+          const { data: loginData } = await supabase.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          });
+          if (loginData?.user && loginData.session) {
+            onSuccess(loginData.user, {
+              board,
+              grade,
+              stream: grade === 11 || grade === 12 ? stream : undefined,
+              language: preferredLanguage,
+              name: name.trim() || 'Student',
+            });
+            return;
+          }
+        } catch {}
+
         setSuccessNotice(
           `Registration successful! A verification email was sent to ${email}. Please check your inbox or spam folder.`
         );

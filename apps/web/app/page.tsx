@@ -434,16 +434,32 @@ export default function Home() {
     }
     try {
       if (authMode === 'signup') {
+        const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : undefined;
         const { data, error } = await supabase.auth.signUp({
           email: authEmail,
           password: authPassword,
-          options: { data: { name: authName || 'Student', grade: selectedGrade } },
+          options: {
+            emailRedirectTo: redirectUrl,
+            data: { name: authName || 'Student', grade: selectedGrade },
+          },
         });
         if (error) throw error;
         if (data.user && data.session) {
           setStudent(data.user as Student);
           setAuthOpen(false);
         } else {
+          // Attempt immediate sign-in in case email confirmation is turned off in Supabase
+          try {
+            const { data: loginData } = await supabase.auth.signInWithPassword({
+              email: authEmail,
+              password: authPassword,
+            });
+            if (loginData?.user && loginData.session) {
+              setStudent(loginData.user as Student);
+              setAuthOpen(false);
+              return;
+            }
+          } catch {}
           setAuthError('Verification email sent. Please check your inbox then sign in.');
         }
       } else {

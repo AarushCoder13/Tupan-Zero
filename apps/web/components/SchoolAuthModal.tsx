@@ -55,10 +55,12 @@ export default function SchoolAuthModal({
           throw new Error('Parental or guardian consent is required for students under 18.');
         }
 
+        const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : undefined;
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: redirectUrl,
             data: {
               name: name.trim() || 'Student',
               grade,
@@ -72,6 +74,19 @@ export default function SchoolAuthModal({
         if (signUpError) throw signUpError;
 
         if (data.user && !data.session) {
+          // Attempt immediate sign-in in case email confirmation is turned off in Supabase
+          try {
+            const { data: loginData } = await supabase.auth.signInWithPassword({
+              email: email.trim(),
+              password,
+            });
+            if (loginData?.user && loginData.session) {
+              onSuccess(loginData.user);
+              onClose();
+              return;
+            }
+          } catch {}
+
           setMode('verification_sent');
         } else if (data.user && data.session) {
           onSuccess(data.user);

@@ -3240,4 +3240,36 @@ body {
   }
 }
 
+/* ==========================================================================
+   FULLSCREEN & ROTATED LANDSCAPE (SLANTED SCREEN) VIDEO PLAYER
+   ========================================================================== */
+.tupan-video-player-container.fullscreen-mode {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0 !important;
+}
+
+.tupan-video-player-container.fullscreen-mode:fullscreen {
+  width: 100vw !important;
+  height: 100vh !important;
+  border-radius: 0 !important;
+}
+
+/* Landscape Screen Rotation ("slanted" / horizontal) for Phones & Tablets */
+.tupan-video-player-container.rotated-landscape-mode {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  width: 100vh !important;
+  height: 100vw !important;
+  transform: translate(-50%, -50%) rotate(90deg) !important;
+  transform-origin: center center !important;
+  z-index: 999999 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+
 

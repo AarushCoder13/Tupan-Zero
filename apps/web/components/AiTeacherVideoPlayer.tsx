@@ -51,6 +51,7 @@ export default function AiTeacherVideoPlayer({
   // Character animation state
   const [isBlinking, setIsBlinking] = useState<boolean>(false);
   const [isTalking, setIsTalking] = useState<boolean>(false);
+  const [isRotatedLandscape, setIsRotatedLandscape] = useState<boolean>(false);
 
   // Player Container Ref
   const playerContainerRef = useRef<HTMLDivElement>(null);
@@ -243,7 +244,16 @@ export default function AiTeacherVideoPlayer({
   // Sync native fullscreen changes (e.g. Esc key pressed)
   useEffect(() => {
     const handleFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const isFs = Boolean(document.fullscreenElement || (document as any).webkitFullscreenElement);
+      setIsFullscreen(isFs);
+      if (!isFs) {
+        setIsRotatedLandscape(false);
+        if (typeof window !== 'undefined' && 'orientation' in screen && (screen.orientation as any)?.unlock) {
+          try {
+            (screen.orientation as any).unlock();
+          } catch {}
+        }
+      }
     };
     document.addEventListener('fullscreenchange', handleFsChange);
     document.addEventListener('webkitfullscreenchange', handleFsChange);
@@ -253,23 +263,68 @@ export default function AiTeacherVideoPlayer({
     };
   }, []);
 
-  // Fullscreen Toggle
-  const toggleFullscreen = () => {
+  // Fullscreen Toggle & Landscape Rotation ("slanted" / landscape mode)
+  const toggleFullscreen = async () => {
     if (!playerContainerRef.current) return;
     if (!document.fullscreenElement && !isFullscreen) {
-      if (playerContainerRef.current.requestFullscreen) {
-        playerContainerRef.current
-          .requestFullscreen()
-          .then(() => setIsFullscreen(true))
-          .catch(() => setIsFullscreen(true));
-      } else {
-        setIsFullscreen(true);
+      try {
+        if (playerContainerRef.current.requestFullscreen) {
+          await playerContainerRef.current.requestFullscreen();
+        } else if ((playerContainerRef.current as any).webkitRequestFullscreen) {
+          await (playerContainerRef.current as any).webkitRequestFullscreen();
+        }
+      } catch (err) {
+        console.log('Fullscreen request error:', err);
+      }
+      setIsFullscreen(true);
+
+      // 1. Auto-rotate screen to landscape orientation
+      let locked = false;
+      if (typeof window !== 'undefined' && 'orientation' in screen && (screen.orientation as any)?.lock) {
+        try {
+          await (screen.orientation as any).lock('landscape');
+          locked = true;
+        } catch (err) {
+          console.log('Orientation lock error:', err);
+        }
+      }
+
+      // 2. Fallback CSS rotation on portrait phones if orientation lock is not supported or failed
+      if (!locked && typeof window !== 'undefined' && window.innerWidth < 900 && window.innerHeight > window.innerWidth) {
+        setIsRotatedLandscape(true);
       }
     } else {
-      if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => setIsFullscreen(false));
-      } else {
-        setIsFullscreen(false);
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if ((document as any).webkitExitFullscreen) {
+          await (document as any).webkitExitFullscreen();
+        }
+      } catch {}
+      setIsFullscreen(false);
+      setIsRotatedLandscape(false);
+
+      if (typeof window !== 'undefined' && 'orientation' in screen && (screen.orientation as any)?.unlock) {
+        try {
+          (screen.orientation as any).unlock();
+        } catch {}
+      }
+    }
+  };
+
+  // Manual orientation toggle button inside fullscreen
+  const toggleRotateOrientation = async () => {
+    const nextState = !isRotatedLandscape;
+    setIsRotatedLandscape(nextState);
+    if (typeof window !== 'undefined' && 'orientation' in screen) {
+      if (nextState && (screen.orientation as any)?.lock) {
+        try {
+          await (screen.orientation as any).lock('landscape');
+        } catch {}
+      } else if (!nextState && (screen.orientation as any)?.unlock) {
+        try {
+          (screen.orientation as any).unlock();
+        } catch {}
       }
     }
   };
@@ -407,7 +462,7 @@ export default function AiTeacherVideoPlayer({
   return (
     <div
       ref={playerContainerRef}
-      className={`tupan-video-player-container ${isFullscreen ? 'fullscreen-mode' : ''}`}
+      className={`tupan-video-player-container ${isFullscreen ? 'fullscreen-mode' : ''} ${isRotatedLandscape ? 'rotated-landscape-mode' : ''}`}
       style={{
         background: '#0B0F19',
         borderRadius: isFullscreen ? '0px' : '24px',
@@ -502,6 +557,28 @@ export default function AiTeacherVideoPlayer({
               }}
             >
               <span>💬</span> Doubt
+            </button>
+          )}
+          {isFullscreen && (
+            <button
+              onClick={toggleRotateOrientation}
+              style={{
+                background: isRotatedLandscape ? '#7C3AED' : 'rgba(255, 255, 255, 0.12)',
+                border: '1px solid rgba(255, 255, 255, 0.25)',
+                color: '#FFFFFF',
+                borderRadius: '8px',
+                padding: '4px 8px',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+              title={isRotatedLandscape ? 'Switch to Portrait' : 'Rotate to Landscape'}
+            >
+              <span>🔄</span>
+              <span>{isRotatedLandscape ? 'Portrait' : 'Rotate'}</span>
             </button>
           )}
           <button
@@ -1079,6 +1156,31 @@ export default function AiTeacherVideoPlayer({
                 <span>🎙️</span>
                 <span>Ask Doubt</span>
               </button>
+
+              {/* Rotate Screen Orientation Button (When in Fullscreen) */}
+              {isFullscreen && (
+                <button
+                  onClick={toggleRotateOrientation}
+                  title={isRotatedLandscape ? 'Switch to Portrait' : 'Rotate to Landscape (Horizontal / Slanted)'}
+                  style={{
+                    background: isRotatedLandscape ? '#7C3AED' : 'rgba(255, 255, 255, 0.12)',
+                    border: '1px solid rgba(255, 255, 255, 0.25)',
+                    color: '#FFFFFF',
+                    borderRadius: '6px',
+                    padding: '5px 9px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <span>🔄</span>
+                  <span>{isRotatedLandscape ? 'Portrait' : 'Rotate'}</span>
+                </button>
+              )}
 
               {/* Fullscreen Toggle */}
               <button

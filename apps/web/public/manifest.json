@@ -1,0 +1,28 @@
+{
+  "name": "Tupan Zero - AI 1-1 Tutor Platform",
+  "short_name": "Tupan Zero",
+  "description": "Your AI-powered 1-1 personal tutor for Classes 8–12 CBSE & Maharashtra State Board",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0F19",
+  "theme_color": "#7C3AED",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

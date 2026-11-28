@@ -117,9 +117,25 @@ export default function Home() {
     stream?: StreamName;
     name?: string;
     email?: string;
-  } | null>(null);
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = localStorage.getItem('tupan_student_profile');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
-  const [student, setStudent] = useState<Student | null>(null);
+  const [student, setStudent] = useState<Student | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = localStorage.getItem('tupan_student_session');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [authLoading, setAuthLoading] = useState(true);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
@@ -307,6 +323,7 @@ export default function Home() {
           .then(({ data }) => {
             if (data?.session?.user) {
               setStudent(data.session.user as Student);
+              try { localStorage.setItem('tupan_student_session', JSON.stringify(data.session.user)); } catch {}
               setAuthEmail(data.session.user.email || '');
               const meta = data.session.user.user_metadata || {};
               if (meta.board && (meta.board === 'CBSE' || meta.board === 'MSBSHSE')) {
@@ -339,8 +356,9 @@ export default function Home() {
     supabase.auth
       .getUser()
       .then(({ data }) => {
-        if (data.user) {
+        if (data?.user) {
           setStudent(data.user as Student);
+          try { localStorage.setItem('tupan_student_session', JSON.stringify(data.user)); } catch {}
           setAuthEmail(data.user.email || '');
           const meta = data.user.user_metadata || {};
           if (meta.board && (meta.board === 'CBSE' || meta.board === 'MSBSHSE')) {
@@ -365,9 +383,10 @@ export default function Home() {
         setAuthLoading(false);
       });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setStudent(session?.user ? (session.user as Student) : null);
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
+        setStudent(session.user as Student);
+        try { localStorage.setItem('tupan_student_session', JSON.stringify(session.user)); } catch {}
         const meta = session.user.user_metadata || {};
         if (meta.board && (meta.board === 'CBSE' || meta.board === 'MSBSHSE')) {
           setSelectedBoard(meta.board as BoardName);
@@ -384,9 +403,14 @@ export default function Home() {
           setSelectedStream(meta.stream as StreamName);
           try { localStorage.setItem('tupan_selected_stream', meta.stream); } catch {}
         }
-      }
-      if (!session?.user) {
+      } else if (event === 'SIGNED_OUT') {
+        // Only clear student on explicit sign out
+        setStudent(null);
         setUserProfile(null);
+        try {
+          localStorage.removeItem('tupan_student_session');
+          localStorage.removeItem('tupan_student_profile');
+        } catch {}
       }
       setAuthLoading(false);
     });
@@ -624,6 +648,11 @@ export default function Home() {
     setBookmarks([]);
     setPersonalNotes({});
     setProgressStats({ total: 0, completed: 0 });
+    try {
+      localStorage.removeItem('tupan_student_session');
+      localStorage.removeItem('tupan_student_profile');
+      localStorage.removeItem('tupan_auth_token');
+    } catch {}
   }
 
   // Navigate to Subject
@@ -1195,6 +1224,9 @@ export default function Home() {
       <StudentLoginPage
         onSuccess={(loggedStudent, profileDetails) => {
           setStudent(loggedStudent);
+          try {
+            localStorage.setItem('tupan_student_session', JSON.stringify(loggedStudent));
+          } catch {}
           const meta = loggedStudent?.user_metadata || {};
           const effectiveBoard = (profileDetails?.board || meta.board || selectedBoard) as BoardName;
           const effectiveGrade = Number(profileDetails?.grade || meta.grade || selectedGrade);
@@ -1202,14 +1234,20 @@ export default function Home() {
 
           changeClassAndBoard(effectiveGrade, effectiveBoard, effectiveStream);
 
-          setUserProfile((prev) => ({
-            ...prev,
-            name: profileDetails?.name || meta.name,
+          const newProfile = {
+            name: profileDetails?.name || meta.name || 'Student',
             board: effectiveBoard,
             grade: effectiveGrade,
             stream: effectiveStream,
-            preferred_language: profileDetails?.language || meta.preferred_language,
+            preferred_language: profileDetails?.language || meta.preferred_language || 'English',
+          };
+          setUserProfile((prev) => ({
+            ...prev,
+            ...newProfile,
           }));
+          try {
+            localStorage.setItem('tupan_student_profile', JSON.stringify(newProfile));
+          } catch {}
         }}
         defaultBoard={selectedBoard}
         defaultGrade={selectedGrade}

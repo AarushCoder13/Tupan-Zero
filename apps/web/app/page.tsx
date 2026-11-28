@@ -70,20 +70,7 @@ export default function Home() {
   const [searchModalOpen, setSearchModalOpen] = useState(false);
 
   // Bookmarks & Personal Notes
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>([
-    {
-      grade: 10,
-      subject: 'Science',
-      chapter: 'Chemical Reactions and Equations',
-      topic: 'Chemical Equations and Balanced Equations',
-    },
-    {
-      grade: 10,
-      subject: 'Mathematics',
-      chapter: 'Real Numbers',
-      topic: 'Fundamental Theorem of Arithmetic',
-    },
-  ]);
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [personalNotes, setPersonalNotes] = useState<Record<string, string>>({});
   const [personalNoteText, setPersonalNoteText] = useState('');
   const [personalNoteFeedback, setPersonalNoteFeedback] = useState('');
@@ -139,7 +126,7 @@ export default function Home() {
   const [authName, setAuthName] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [progressStats, setProgressStats] = useState({ total: 18, completed: 5 });
+  const [progressStats, setProgressStats] = useState({ total: 0, completed: 0 });
   const [recentLessons, setRecentLessons] = useState<{
     grade: number;
     board?: string;
@@ -331,13 +318,14 @@ export default function Home() {
         if (data && data.length > 0) {
           setRecentLessons(data);
           setProgressStats({
-            total: Math.max(data.length, 12),
+            total: data.length,
             completed: data.filter((row) => row.status === 'completed').length,
           });
+        } else {
+          setRecentLessons([]);
+          setProgressStats({ total: 0, completed: 0 });
         }
       });
-
-
 
     // 4. Bookmarks
     supabase
@@ -346,6 +334,8 @@ export default function Home() {
       .then(({ data }) => {
         if (data && data.length > 0) {
           setBookmarks(data);
+        } else {
+          setBookmarks([]);
         }
       });
 
@@ -414,6 +404,10 @@ export default function Home() {
     }
     setStudent(null);
     setUserProfile(null);
+    setRecentLessons([]);
+    setBookmarks([]);
+    setPersonalNotes({});
+    setProgressStats({ total: 0, completed: 0 });
   }
 
   // Navigate to Subject

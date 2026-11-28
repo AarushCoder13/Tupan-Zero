@@ -151,13 +151,17 @@ export default function Home() {
   const endRef = useRef<HTMLDivElement>(null);
   const doubtEndRef = useRef<HTMLDivElement>(null);
 
-  // Current Subjects for Selected Board and Grade (filtered by Stream for Classes 11 & 12)
-  const currentSubjects = useMemo(() => {
+  // Syllabus Subjects for Selected Board and Grade (filtered by Stream for Classes 11 & 12)
+  const catalogSubjects = useMemo(() => {
     const list = getCatalogForBoard(selectedBoard, selectedGrade);
-    let filtered = list;
     if (selectedGrade === 11 || selectedGrade === 12) {
-      filtered = list.filter((s) => !s.stream || s.stream === selectedStream);
+      return list.filter((s) => !s.stream || s.stream === selectedStream);
     }
+    return list;
+  }, [selectedBoard, selectedGrade, selectedStream]);
+
+  // Combined Subjects: Standard curriculum subjects first, followed by Own Lectures
+  const currentSubjects = useMemo(() => {
     const ownLecturesSubject: SubjectCourse = {
       id: 'cat-own-lectures',
       subject: 'Own Lectures',
@@ -166,10 +170,10 @@ export default function Home() {
       bgLight: '#F5F3FF',
       description: 'Your personal AI video lectures. Request any topic on demand and rewatch anytime.',
       board: selectedBoard,
-      chapters: ownLectures.length > 0 ? ownLectures.map((l) => l.topic) : ['Custom Lecture Studio'],
+      chapters: ownLectures.length > 0 ? ownLectures.map((l) => l.topic) : [],
     };
-    return [ownLecturesSubject, ...filtered];
-  }, [selectedBoard, selectedGrade, selectedStream, ownLectures]);
+    return [...catalogSubjects, ownLecturesSubject];
+  }, [catalogSubjects, selectedBoard, ownLectures]);
 
   // Current active subject data
   const activeSubjectData = useMemo(() => {
@@ -182,11 +186,11 @@ export default function Home() {
         bgLight: '#F5F3FF',
         description: 'Your personal AI video lectures. Request any topic on demand and rewatch anytime.',
         board: selectedBoard,
-        chapters: ownLectures.length > 0 ? ownLectures.map((l) => l.topic) : ['Custom Lecture Studio'],
+        chapters: ownLectures.length > 0 ? ownLectures.map((l) => l.topic) : [],
       };
     }
-    return currentSubjects.find((s) => s.subject === selectedSubject) || currentSubjects[0] || null;
-  }, [currentSubjects, selectedSubject, selectedBoard, ownLectures]);
+    return catalogSubjects.find((s) => s.subject === selectedSubject) || catalogSubjects[0] || null;
+  }, [catalogSubjects, selectedSubject, selectedBoard, ownLectures]);
 
   // Topics for the selected chapter
   const currentChapterTopics = useMemo(() => {
@@ -213,10 +217,10 @@ export default function Home() {
 
   // Fallback: Ensure selectedSubject exists in the currently active board catalog
   useEffect(() => {
-    if (currentSubjects.length > 0) {
-      const exists = currentSubjects.some((s) => s.subject === selectedSubject);
+    if (catalogSubjects.length > 0) {
+      const exists = selectedSubject === 'Own Lectures' || catalogSubjects.some((s) => s.subject === selectedSubject);
       if (!exists) {
-        const first = currentSubjects[0];
+        const first = catalogSubjects[0];
         setSelectedSubject(first.subject);
         if (first.chapters.length > 0) {
           setSelectedChapter(first.chapters[0]);
@@ -226,7 +230,7 @@ export default function Home() {
         }
       }
     }
-  }, [currentSubjects, selectedSubject]);
+  }, [catalogSubjects, selectedSubject]);
 
   // Study Session Timer
   useEffect(() => {
@@ -1127,7 +1131,16 @@ export default function Home() {
             <button
               className={`nav-item ${view === 'courses' && selectedSubject !== 'Own Lectures' ? 'active' : ''}`}
               onClick={() => {
-                setView('courses');
+                if (selectedSubject === 'Own Lectures' || !catalogSubjects.some((s) => s.subject === selectedSubject)) {
+                  const first = catalogSubjects[0];
+                  if (first) {
+                    openSubject(first.subject);
+                  } else {
+                    setView('courses');
+                  }
+                } else {
+                  setView('courses');
+                }
                 setMobileMenuOpen(false);
               }}
             >
@@ -1862,6 +1875,70 @@ export default function Home() {
                   ))}
                 </div>
               )}
+
+              {/* Horizontal Subject Switcher Bar */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  overflowX: 'auto',
+                  padding: '12px 0 16px',
+                  marginBottom: '16px',
+                  borderBottom: '1px solid #E2E8F0',
+                }}
+              >
+                {catalogSubjects.map((sub) => {
+                  const isActive = selectedSubject === sub.subject;
+                  return (
+                    <button
+                      key={sub.subject}
+                      onClick={() => openSubject(sub.subject)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 16px',
+                        borderRadius: '12px',
+                        border: isActive ? '2px solid #7C3AED' : '1px solid #E2E8F0',
+                        background: isActive ? '#F5F3FF' : '#FFFFFF',
+                        color: isActive ? '#7C3AED' : '#475569',
+                        fontWeight: isActive ? 700 : 600,
+                        fontSize: '13px',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        transition: 'all 0.15s ease',
+                        boxShadow: isActive ? '0 2px 8px rgba(124, 58, 237, 0.15)' : 'none',
+                      }}
+                    >
+                      <span>{sub.icon}</span>
+                      <span>{sub.subject}</span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  onClick={() => openSubject('Own Lectures')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '8px 16px',
+                    borderRadius: '12px',
+                    border: selectedSubject === 'Own Lectures' ? '2px solid #7C3AED' : '1px dashed #CBD5E1',
+                    background: selectedSubject === 'Own Lectures' ? '#F5F3FF' : '#FFFFFF',
+                    color: selectedSubject === 'Own Lectures' ? '#7C3AED' : '#64748B',
+                    fontWeight: selectedSubject === 'Own Lectures' ? 700 : 600,
+                    fontSize: '13px',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <span>✨</span>
+                  <span>Own Lectures {ownLectures.length > 0 ? `(${ownLectures.length})` : ''}</span>
+                </button>
+              </div>
 
               {/* Subject Hero Header */}
               {activeSubjectData && (

@@ -8,6 +8,31 @@ import {
   DiagramSpec,
 } from '@/lib/video-types';
 
+export interface TtsLanguage {
+  code: string;
+  name: string;
+  native: string;
+  flag: string;
+}
+
+export const TTS_LANGUAGES: TtsLanguage[] = [
+  { code: 'en', name: 'English', native: 'English', flag: '🇬🇧' },
+  { code: 'hi', name: 'Hindi', native: 'हिन्दी', flag: '🇮🇳' },
+  { code: 'mr', name: 'Marathi', native: 'मराठी', flag: '🇮🇳' },
+  { code: 'gu', name: 'Gujarati', native: 'ગુજરાતી', flag: '🇮🇳' },
+  { code: 'bn', name: 'Bengali', native: 'বাংলা', flag: '🇮🇳' },
+  { code: 'ta', name: 'Tamil', native: 'தமிழ்', flag: '🇮🇳' },
+  { code: 'te', name: 'Telugu', native: 'తెలుగు', flag: '🇮🇳' },
+  { code: 'kn', name: 'Kannada', native: 'ಕನ್ನಡ', flag: '🇮🇳' },
+  { code: 'ml', name: 'Malayalam', native: 'മലയാളം', flag: '🇮🇳' },
+  { code: 'pa', name: 'Punjabi', native: 'ਪੰਜਾਬੀ', flag: '🇮🇳' },
+  { code: 'ur', name: 'Urdu', native: 'اردو', flag: '🇵🇰' },
+  { code: 'sa', name: 'Sanskrit', native: 'संस्कृतम्', flag: '🇮🇳' },
+  { code: 'es', name: 'Spanish', native: 'Español', flag: '🇪🇸' },
+  { code: 'fr', name: 'French', native: 'Français', flag: '🇫🇷' },
+  { code: 'de', name: 'German', native: 'Deutsch', flag: '🇩🇪' },
+];
+
 interface AiTeacherVideoPlayerProps {
   lessonVideo: VideoLessonPayload | null;
   topic: string;
@@ -36,7 +61,19 @@ export default function AiTeacherVideoPlayer({
   const [sceneElapsed, setSceneElapsed] = useState<number>(0);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [subtitlesEnabled, setSubtitlesEnabled] = useState<boolean>(true);
-  const [subtitleLanguage, setSubtitleLanguage] = useState<'English' | 'Hindi'>('English');
+  const [ttsLanguage, setTtsLanguage] = useState<string>('en');
+
+  // Load saved TTS language preference from localStorage
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('tupan_tts_lang');
+        if (saved && TTS_LANGUAGES.some((l) => l.code === saved)) {
+          setTtsLanguage(saved);
+        }
+      } catch {}
+    }
+  }, []);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [selectedPracticeOption, setSelectedPracticeOption] = useState<string | null>(null);
 
@@ -136,14 +173,21 @@ export default function AiTeacherVideoPlayer({
 
   // Web Speech Fallback Engine
   const fallbackWebSpeech = useCallback(
-    (text: string, lang: 'en' | 'hi') => {
+    (text: string, lang: string) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
       try {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
         utterance.rate = playbackSpeed * 0.95;
         utterance.pitch = 1.0;
-        utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
+        const voices = window.speechSynthesis.getVoices() || [];
+        const matchVoice = voices.find((v) => v.lang.toLowerCase().startsWith(lang));
+        if (matchVoice) {
+          utterance.voice = matchVoice;
+          utterance.lang = matchVoice.lang;
+        } else {
+          utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
+        }
         utterance.onstart = () => setIsTalking(true);
         utterance.onend = () => setIsTalking(false);
         utterance.onerror = () => setIsTalking(false);
@@ -176,13 +220,14 @@ export default function AiTeacherVideoPlayer({
     setIsTalking(false);
   }, []);
 
-  // Play Narration for current scene: Universal HTML5 Audio (Mobile/APK guaranteed) + Web Speech fallback
+  // Play Narration for current scene: Universal HTML5 Audio (Multilingual) + Web Speech fallback
   const playSceneNarration = useCallback(
-    (scene: VideoScene) => {
+    (scene: VideoScene, overrideLang?: string) => {
       if (typeof window === 'undefined' || !voiceEnabled) return;
 
+      const currentLang = overrideLang || ttsLanguage;
       const rawText =
-        (subtitleLanguage === 'Hindi' && scene.narrationHindi
+        (currentLang === 'hi' && scene.narrationHindi
           ? scene.narrationHindi
           : scene.narration) ||
         scene.title ||
@@ -192,10 +237,9 @@ export default function AiTeacherVideoPlayer({
 
       stopSpeech();
 
-      const langCode = subtitleLanguage === 'Hindi' ? 'hi' : 'en';
       const cleanText = rawText.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 
-      // 1. Primary Engine: Universal HTML5 Audio stream (works 100% in all Android APKs, WebViews, iOS, Desktop)
+      // 1. Primary Engine: Universal HTML5 Audio stream (multilingual translation & speech)
       try {
         if (!audioRef.current) {
           audioRef.current = new Audio();
@@ -204,7 +248,7 @@ export default function AiTeacherVideoPlayer({
         audio.pause();
         audio.currentTime = 0;
         audio.playbackRate = playbackSpeed;
-        audio.src = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${langCode}`;
+        audio.src = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${currentLang}`;
 
         audio.onplay = () => {
           setIsTalking(true);
@@ -214,22 +258,22 @@ export default function AiTeacherVideoPlayer({
         };
         audio.onerror = (e) => {
           console.log('HTML5 Audio playback error, using Web Speech fallback:', e);
-          fallbackWebSpeech(cleanText, langCode);
+          fallbackWebSpeech(cleanText, currentLang);
         };
 
         const playPromise = audio.play();
         if (playPromise !== undefined) {
           playPromise.catch((err) => {
             console.log('HTML5 Audio autoplay prevented, using Web Speech fallback:', err);
-            fallbackWebSpeech(cleanText, langCode);
+            fallbackWebSpeech(cleanText, currentLang);
           });
         }
       } catch (err) {
         console.log('Audio element error, using Web Speech fallback:', err);
-        fallbackWebSpeech(cleanText, langCode);
+        fallbackWebSpeech(cleanText, currentLang);
       }
     },
-    [playbackSpeed, subtitleLanguage, voiceEnabled, stopSpeech, fallbackWebSpeech]
+    [playbackSpeed, ttsLanguage, voiceEnabled, stopSpeech, fallbackWebSpeech]
   );
 
   // Play / Pause Toggle (with audio context warm-up for mobile)
@@ -443,7 +487,24 @@ export default function AiTeacherVideoPlayer({
 
     try {
       const recognition = new SpeechRecognition();
-      recognition.lang = subtitleLanguage === 'Hindi' ? 'hi-IN' : 'en-IN';
+      const recLangMap: Record<string, string> = {
+        en: 'en-IN',
+        hi: 'hi-IN',
+        mr: 'mr-IN',
+        gu: 'gu-IN',
+        bn: 'bn-IN',
+        ta: 'ta-IN',
+        te: 'te-IN',
+        kn: 'kn-IN',
+        ml: 'ml-IN',
+        pa: 'pa-IN',
+        ur: 'ur-IN',
+        sa: 'hi-IN',
+        es: 'es-ES',
+        fr: 'fr-FR',
+        de: 'de-DE',
+      };
+      recognition.lang = recLangMap[ttsLanguage] || 'en-IN';
       recognition.continuous = false;
       recognition.interimResults = true;
 
@@ -499,7 +560,7 @@ export default function AiTeacherVideoPlayer({
       const answer = data.answer || 'I am here to help. Could you please repeat your question?';
       setVoiceAnswer(answer);
 
-      // Read answer aloud with universal audio stream
+      // Read answer aloud with universal audio stream in selected language
       try {
         if (!audioRef.current && typeof window !== 'undefined') {
           audioRef.current = new Audio();
@@ -507,7 +568,7 @@ export default function AiTeacherVideoPlayer({
         const cleanAnswer = answer.replace(/[#*`_]/g, '').trim();
         if (audioRef.current && cleanAnswer) {
           audioRef.current.pause();
-          audioRef.current.src = `/api/tts?text=${encodeURIComponent(cleanAnswer)}&lang=${subtitleLanguage === 'Hindi' ? 'hi' : 'en'}`;
+          audioRef.current.src = `/api/tts?text=${encodeURIComponent(cleanAnswer)}&lang=${ttsLanguage}`;
           audioRef.current.play().catch(() => {
             if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
               const utter = new SpeechSynthesisUtterance(cleanAnswer);
@@ -1238,27 +1299,50 @@ export default function AiTeacherVideoPlayer({
                 CC
               </button>
 
-              {/* Language Toggle (English / Hindi) */}
-              <button
-                onClick={() => {
-                  const nextLang = subtitleLanguage === 'English' ? 'Hindi' : 'English';
-                  setSubtitleLanguage(nextLang);
-                  if (isPlaying && activeScene) {
-                    playSceneNarration(activeScene);
-                  }
-                }}
+              {/* Multilingual Voice Language Selector */}
+              <div
                 style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
                   background: 'rgba(255, 255, 255, 0.08)',
-                  border: 'none',
-                  color: '#CBD5E1',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
                   borderRadius: '6px',
-                  padding: '4px 7px',
-                  fontSize: '11px',
-                  cursor: 'pointer',
+                  padding: '2px 6px',
                 }}
+                title="Select AI Teacher Voice Language"
               >
-                {subtitleLanguage === 'English' ? 'EN' : 'HI'}
-              </button>
+                <span style={{ fontSize: '12px' }}>🌐</span>
+                <select
+                  value={ttsLanguage}
+                  onChange={(e) => {
+                    const newLang = e.target.value;
+                    setTtsLanguage(newLang);
+                    try {
+                      localStorage.setItem('tupan_tts_lang', newLang);
+                    } catch {}
+                    if (isPlaying && activeScene) {
+                      playSceneNarration(activeScene, newLang);
+                    }
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#E2E8F0',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    outline: 'none',
+                    maxWidth: '120px',
+                  }}
+                >
+                  {TTS_LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code} style={{ background: '#0F172A', color: '#FFFFFF' }}>
+                      {l.flag} {l.name} ({l.native})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               {/* Voice Sound Toggle Button */}
               <button

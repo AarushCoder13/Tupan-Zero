@@ -33,10 +33,17 @@ export interface WhiteboardState {
   diagram?: WhiteboardDiagram | null;
 }
 
+export interface AttachedQuestionFile {
+  name: string;
+  type: string;
+  previewUrl?: string;
+}
+
 interface TutorTurn {
   role: 'user' | 'assistant';
   content: string;
   board?: WhiteboardState | null;
+  attachment?: AttachedQuestionFile | null;
 }
 
 interface LiveWhiteboardTutorProps {
@@ -46,8 +53,12 @@ interface LiveWhiteboardTutorProps {
   chapter: string;
   topic: string;
   language?: string;
+  initialQuestion?: string;
+  initialAttachment?: AttachedQuestionFile | null;
   getHeaders: () => Promise<Record<string, string>>;
   onSaveNotes?: (noteText: string) => void;
+  onContinueNext?: () => void;
+  onBackToCourse?: () => void;
 }
 
 function parseWhiteboardResponse(raw: string): { prose: string; board: WhiteboardState | null } {
@@ -123,6 +134,21 @@ function buildInitialBoard(subject: string, chapter: string, topic: string): Whi
   };
 }
 
+function TutorAvatar({ size = 38 }: { size?: number }) {
+  return (
+    <div
+      className="lwt-avatar"
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      <div className="lwt-avatar-eyes">
+        <span />
+        <span />
+      </div>
+    </div>
+  );
+}
+
 export default function LiveWhiteboardTutor({
   boardName = 'CBSE',
   grade,
@@ -130,54 +156,82 @@ export default function LiveWhiteboardTutor({
   chapter,
   topic,
   language = 'English',
+  initialQuestion,
+  initialAttachment,
   getHeaders,
   onSaveNotes,
+  onContinueNext,
+  onBackToCourse,
 }: LiveWhiteboardTutorProps) {
   const [board, setBoard] = useState<WhiteboardState>(() => buildInitialBoard(subject, chapter, topic));
   const [visibleStepCount, setVisibleStepCount] = useState(1);
   const [typingIndex, setTypingIndex] = useState(0);
   const [activeDiagramStage, setActiveDiagramStage] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
+  const [checkResponse, setCheckResponse] = useState<'yes' | 'hint' | 'recheck' | null>(null);
+  const [quizChoice, setQuizChoice] = useState<string | null>(null);
 
   const [turns, setTurns] = useState<TutorTurn[]>([
     {
       role: 'assistant',
-      content: `Hi! I'm Tupan, your 1-on-1 live tutor for Class ${grade} ${subject}. Before we write on the board for "${topic}", how comfortable are you with it — Beginner, Intermediate, or Exam Revision? Or tap "Start Lesson" to jump right in!`,
+      content: `Hi! I'm Tupan, your calm 1-on-1 tutor for Class ${grade} ${subject}. Ready to learn "${topic}" step by step on the whiteboard? Tell me your comfort level or tap "Start Lesson".`,
       board: buildInitialBoard(subject, chapter, topic),
     },
   ]);
+  const [pinnedQuestion, setPinnedQuestion] = useState<string>(initialQuestion || '');
+  const [attachedFile, setAttachedFile] = useState<AttachedQuestionFile | null>(initialAttachment || null);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [autoSpeak, setAutoSpeak] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [listening, setListening] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
+  const autoSentRef = useRef<string>('');
 
-  // Reset board cleanly when the learner switches topic
+  // Reset board cleanly when topic changes
   useEffect(() => {
     const initial = buildInitialBoard(subject, chapter, topic);
     setBoard(initial);
     setVisibleStepCount(1);
     setTypingIndex(0);
     setActiveDiagramStage(0);
+    setPaused(false);
+    setShowSummary(false);
+    setCheckResponse(null);
+    setQuizChoice(null);
     setError('');
     setSavedNotice('');
     setTurns([
       {
         role: 'assistant',
-        content: `Hi! I'm Tupan, your 1-on-1 live tutor for Class ${grade} ${subject}. Ready to learn "${topic}" step by step on the whiteboard? Tell me your current level or tap "Start Lesson"!`,
+        content: `Hi! I'm Tupan, your calm 1-on-1 tutor for Class ${grade} ${subject}. Ready to explore "${topic}" together? Tap "Start Lesson" or ask any doubt.`,
         board: initial,
       },
     ]);
     stopSpeaking();
   }, [grade, subject, chapter, topic]);
 
-  // Animate marker writing step-by-step across the whiteboard
+  // If launched from Doubt-Solving bar with a prefilled question
   useEffect(() => {
+    if (initialQuestion && initialQuestion !== autoSentRef.current) {
+      autoSentRef.current = initialQuestion;
+      setPinnedQuestion(initialQuestion);
+      if (initialAttachment) setAttachedFile(initialAttachment);
+      sendMessage(initialQuestion, initialAttachment || null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuestion]);
+
+  // Synchronized marker writing animation (respects Pause)
+  useEffect(() => {
+    if (paused || showSummary) return;
     const totalSteps = board.steps.length;
     if (totalSteps === 0) return;
 
@@ -200,13 +254,14 @@ export default function LiveWhiteboardTutor({
       const nextTimer = setTimeout(() => {
         setVisibleStepCount((prev) => prev + 1);
         setTypingIndex(0);
-      }, 420);
+      }, 460);
       return () => clearTimeout(nextTimer);
     }
-  }, [board.steps, visibleStepCount, typingIndex]);
+  }, [board.steps, visibleStepCount, typingIndex, paused, showSummary]);
 
-  // Staged diagram reveal synchronized with board animation
+  // Staged diagram reveal (respects Pause)
   useEffect(() => {
+    if (paused || showSummary) return;
     const nodeCount = board.diagram?.nodes?.length || 0;
     if (nodeCount === 0) {
       setActiveDiagramStage(0);
@@ -215,12 +270,11 @@ export default function LiveWhiteboardTutor({
     if (activeDiagramStage < nodeCount) {
       const timer = setTimeout(() => {
         setActiveDiagramStage((prev) => prev + 1);
-      }, 750);
+      }, 780);
       return () => clearTimeout(timer);
     }
-  }, [board.diagram, activeDiagramStage]);
+  }, [board.diagram, activeDiagramStage, paused, showSummary]);
 
-  // Auto-scroll chat log
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [turns, busy]);
@@ -248,22 +302,37 @@ export default function LiveWhiteboardTutor({
   }
 
   function speakText(text: string) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.98;
-    utterance.pitch = 1.0;
+    utterance.rate = 0.96;
+    utterance.pitch = 1.02;
     utterance.onstart = () => setSpeaking(true);
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
   }
 
+  function togglePause() {
+    const next = !paused;
+    setPaused(next);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      if (next) window.speechSynthesis.pause();
+      else window.speechSynthesis.resume();
+    }
+  }
+
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    if (next) stopSpeaking();
+  }
+
   function toggleVoiceMic() {
     if (typeof window === 'undefined') return;
     const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
-      setError('Voice input is not supported in this browser. You can type your question instead.');
+      setError('Voice input is not supported in this browser. Type your question instead.');
       return;
     }
 
@@ -292,19 +361,37 @@ export default function LiveWhiteboardTutor({
     rec.start();
   }
 
-  async function sendMessage(textToSend?: string) {
-    const prompt = (textToSend ?? input).trim();
+  function handleFilePick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined;
+    setAttachedFile({ name: file.name, type: file.type, previewUrl });
+    e.target.value = '';
+  }
+
+  async function sendMessage(textToSend?: string, fileOverride?: AttachedQuestionFile | null) {
+    const file = fileOverride !== undefined ? fileOverride : attachedFile;
+    const baseText = (textToSend ?? input).trim();
+    const prompt = baseText || (file ? `Please help me solve the attached file: ${file.name}` : '');
     if (!prompt || busy) return;
 
     setError('');
     setInput('');
+    setCheckResponse(null);
+    setShowSummary(false);
     stopSpeaking();
 
-    const nextTurns: TutorTurn[] = [...turns, { role: 'user', content: prompt }];
+    if (!pinnedQuestion) setPinnedQuestion(prompt);
+
+    const nextTurns: TutorTurn[] = [...turns, { role: 'user', content: prompt, attachment: file }];
     setTurns(nextTurns);
     setBusy(true);
 
     try {
+      const contextualQuestion = file
+        ? `${prompt}\n[Learner attached ${file.type || 'file'}: ${file.name}. Note: image/PDF OCR is not enabled on this server yet, so ask the learner to confirm any key text/numbers if needed and guide them step by step.]`
+        : prompt;
+
       const res = await fetch('/api/tutor', {
         method: 'POST',
         headers: await getHeaders(),
@@ -316,7 +403,7 @@ export default function LiveWhiteboardTutor({
           chapter,
           topic,
           language,
-          question: prompt,
+          question: contextualQuestion,
           history: turns.slice(-8).map((t) => ({ role: t.role, text: t.content })),
         }),
       });
@@ -325,8 +412,10 @@ export default function LiveWhiteboardTutor({
 
       const { prose, board: nextBoard } = parseWhiteboardResponse(data.answer || '');
       setTurns((prev) => [...prev, { role: 'assistant', content: prose, board: nextBoard }]);
+      setAttachedFile(null);
 
       if (nextBoard) {
+        setPaused(false);
         if (nextBoard.mode === 'append') {
           setBoard((prev) => {
             const startIdx = prev.steps.length + 1;
@@ -348,7 +437,7 @@ export default function LiveWhiteboardTutor({
         }
       }
 
-      if (autoSpeak && prose) {
+      if (!muted && prose) {
         speakText(prose);
       }
     } catch (err) {
@@ -359,6 +448,7 @@ export default function LiveWhiteboardTutor({
   }
 
   function handleReplayBoard() {
+    setPaused(false);
     setVisibleStepCount(1);
     setTypingIndex(0);
     setActiveDiagramStage(0);
@@ -378,7 +468,7 @@ export default function LiveWhiteboardTutor({
 
   function handleSaveBoardNotes() {
     const lines = [
-      `# ${board.title}`,
+      `# ${board.title} (${subject} · Class ${grade})`,
       ...board.steps.map((s, i) => `${i + 1}. ${s.text}`),
     ];
     if (board.diagram?.nodes?.length) {
@@ -391,8 +481,14 @@ export default function LiveWhiteboardTutor({
     } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
-    setSavedNotice('Saved board notes!');
-    setTimeout(() => setSavedNotice(''), 2500);
+    setSavedNotice('Notes saved to your study notebook');
+    setTimeout(() => setSavedNotice(''), 2600);
+  }
+
+  function handleEndLesson() {
+    stopSpeaking();
+    setPaused(true);
+    setShowSummary(true);
   }
 
   const diagramLayout = useMemo(() => {
@@ -410,14 +506,27 @@ export default function LiveWhiteboardTutor({
     }));
   }, [board.diagram]);
 
+  const latestTutorMessage = useMemo(() => {
+    for (let i = turns.length - 1; i >= 0; i--) {
+      if (turns[i].role === 'assistant') return turns[i].content;
+    }
+    return '';
+  }, [turns]);
+
+  const reviewQuizOptions = [
+    { id: 'a', label: `Apply the core steps of ${topic} to a simple example` },
+    { id: 'b', label: 'Skip straight to memorizing the final answer without steps' },
+    { id: 'c', label: 'Ignore definitions and change units randomly' },
+  ];
+
   return (
     <div className={`lwt-shell ${fullscreen ? 'lwt-fullscreen' : ''}`}>
-      {/* TOP BAR */}
+      {/* CALM TUTOR TOP BAR */}
       <div className="lwt-topbar">
         <div className="lwt-topbar-title">
-          <span className="lwt-live-dot" aria-hidden="true" />
+          <TutorAvatar size={36} />
           <div style={{ minWidth: 0 }}>
-            <strong>Live Whiteboard Tutor</strong>
+            <strong>Tupan · Live Session</strong>
             <span className="lwt-topbar-sub">
               Class {grade} · {subject} · {topic}
             </span>
@@ -426,238 +535,419 @@ export default function LiveWhiteboardTutor({
         <div className="lwt-topbar-actions">
           <button
             type="button"
-            className={`lwt-icon-btn ${autoSpeak ? 'active' : ''}`}
-            onClick={() => {
-              const next = !autoSpeak;
-              setAutoSpeak(next);
-              if (!next) stopSpeaking();
-            }}
-            title="Toggle automatic voice narration"
+            className={`lwt-icon-btn ${muted ? '' : 'active'}`}
+            onClick={toggleMute}
+            aria-label={muted ? 'Unmute tutor voice' : 'Mute tutor voice'}
           >
-            {autoSpeak ? '🔊 Voice On' : '🔇 Voice Off'}
+            {muted ? '🔇 Muted' : '🔊 Voice'}
+          </button>
+          <button
+            type="button"
+            className="lwt-icon-btn"
+            onClick={togglePause}
+            aria-label={paused ? 'Resume lesson' : 'Pause lesson'}
+          >
+            {paused ? '▶ Resume' : '⏸ Pause'}
           </button>
           <button
             type="button"
             className="lwt-icon-btn"
             onClick={() => setFullscreen((f) => !f)}
-            title={fullscreen ? 'Exit fullscreen' : 'Open fullscreen whiteboard'}
+            aria-label={fullscreen ? 'Exit expanded board' : 'Expand whiteboard'}
           >
-            {fullscreen ? '✕ Exit' : '⛶ Fullscreen'}
+            {fullscreen ? '✕ Exit' : '⛶ Expand'}
+          </button>
+          <button
+            type="button"
+            className="lwt-icon-btn lwt-end-btn"
+            onClick={handleEndLesson}
+            aria-label="End lesson and view summary"
+          >
+            End
           </button>
         </div>
       </div>
 
-      {/* MAIN RESPONSIVE GRID: stacked on mobile, side-by-side on desktop */}
-      <div className="lwt-grid">
-        {/* LEFT: LIVE WHITEBOARD */}
-        <section className="lwt-board-pane" aria-label="Interactive whiteboard">
-          <div className="lwt-board-toolbar">
-            <span className="lwt-board-heading">{board.title}</span>
-            <div className="lwt-board-btns">
-              <button type="button" className="lwt-mini-btn" onClick={handleReplayBoard}>
-                ↺ Replay
-              </button>
-              <button type="button" className="lwt-mini-btn" onClick={handleClearBoard}>
-                🧽 Clear
-              </button>
-              <button type="button" className="lwt-mini-btn" onClick={handleSaveBoardNotes}>
-                💾 Save
-              </button>
+      {/* PINNED ORIGINAL QUESTION (for Doubt-Solving continuity) */}
+      {pinnedQuestion && !showSummary && (
+        <div className="lwt-pinned-q">
+          <span className="lwt-pinned-label">Your question</span>
+          <span className="lwt-pinned-text">{pinnedQuestion}</span>
+        </div>
+      )}
+
+      {/* LESSON SUMMARY SCREEN */}
+      {showSummary ? (
+        <div className="lwt-summary">
+          <div className="lwt-summary-head">
+            <TutorAvatar size={46} />
+            <div>
+              <h3>Lesson Complete — Great work!</h3>
+              <p>{subject} · {topic}</p>
             </div>
           </div>
 
-          <div className="lwt-canvas">
-            <div className="lwt-steps">
-              {board.steps.slice(0, visibleStepCount).map((step, idx) => {
-                const isActive = idx === visibleStepCount - 1;
-                const displayText = isActive ? step.text.slice(0, typingIndex) : step.text;
-                const stillWriting = isActive && typingIndex < step.text.length;
+          <div className="lwt-summary-card">
+            <h4>✓ Key Takeaways</h4>
+            <ul>
+              {board.steps.slice(0, 5).map((s, i) => (
+                <li key={i}>{s.text}</li>
+              ))}
+            </ul>
+            <button type="button" className="lwt-mini-btn lwt-save-strong" onClick={handleSaveBoardNotes}>
+              💾 Save Notes to Notebook
+            </button>
+            {savedNotice && <span className="lwt-summary-saved">✓ {savedNotice}</span>}
+          </div>
+
+          <div className="lwt-summary-card">
+            <h4>Quick Review Check</h4>
+            <p className="lwt-summary-q">Which study habit helps you truly master <strong>{topic}</strong>?</p>
+            <div className="lwt-quiz-opts">
+              {reviewQuizOptions.map((opt) => {
+                const selected = quizChoice === opt.id;
+                const isCorrect = opt.id === 'a';
                 return (
-                  <div key={`${idx}-${step.text.slice(0, 12)}`} className={`lwt-step lwt-step-${step.kind || 'note'} ${isActive ? 'active' : ''}`}>
-                    <span className="lwt-step-num">{idx + 1}</span>
-                    <span className="lwt-step-text">
-                      {displayText}
-                      {stillWriting && <span className="lwt-marker-cursor" aria-hidden="true">✍️</span>}
-                    </span>
-                  </div>
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`lwt-quiz-opt ${selected ? (isCorrect ? 'correct' : 'wrong') : ''}`}
+                    onClick={() => setQuizChoice(opt.id)}
+                  >
+                    <span>{selected ? (isCorrect ? '✓' : '↺') : opt.id.toUpperCase()}</span>
+                    <span>{opt.label}</span>
+                  </button>
                 );
               })}
             </div>
-
-            {board.diagram && diagramLayout.length > 0 && (
-              <div className="lwt-diagram-card">
-                <div className="lwt-diagram-title">
-                  {board.diagram.title || `${board.diagram.type === 'timeline' ? 'Timeline' : 'Concept Diagram'}`}
-                  <span className="lwt-diagram-stage">
-                    Stage {Math.min(activeDiagramStage, diagramLayout.length)}/{diagramLayout.length}
-                  </span>
-                </div>
-                <svg
-                  viewBox="0 0 620 175"
-                  className="lwt-diagram-svg"
-                  role="img"
-                  aria-label={board.diagram.title || 'Live whiteboard diagram'}
-                >
-                  <defs>
-                    <marker id="lwt-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                      <path d="M 0 0 L 10 5 L 0 10 z" fill="#5B3EE8" />
-                    </marker>
-                  </defs>
-
-                  {/* Connector lines */}
-                  {(board.diagram.edges && board.diagram.edges.length > 0
-                    ? board.diagram.edges
-                    : diagramLayout.slice(0, -1).map((n, i) => ({
-                        from: n.id,
-                        to: diagramLayout[i + 1].id,
-                        label: undefined,
-                      }))
-                  ).map((edge, idx) => {
-                    const fromNode = diagramLayout.find((n) => n.id === edge.from);
-                    const toNode = diagramLayout.find((n) => n.id === edge.to);
-                    const toIdx = diagramLayout.findIndex((n) => n.id === edge.to);
-                    if (!fromNode || !toNode || toIdx >= activeDiagramStage) return null;
-                    const midX = (fromNode.x + toNode.x) / 2;
-                    const midY = (fromNode.y + toNode.y) / 2 - 10;
-                    return (
-                      <g key={`edge-${idx}`}>
-                        <line
-                          x1={fromNode.x + 36}
-                          y1={fromNode.y}
-                          x2={toNode.x - 36}
-                          y2={toNode.y}
-                          stroke="#5B3EE8"
-                          strokeWidth="2.5"
-                          markerEnd="url(#lwt-arrow)"
-                        />
-                        {edge.label && (
-                          <text x={midX} y={midY} textAnchor="middle" fill="#475569" fontSize="10" fontWeight="600">
-                            {edge.label}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-
-                  {/* Staged nodes */}
-                  {diagramLayout.map((node, idx) => {
-                    if (idx >= activeDiagramStage) return null;
-                    const isLatest = idx === activeDiagramStage - 1;
-                    return (
-                      <g key={node.id} className="lwt-svg-node">
-                        <rect
-                          x={node.x - 52}
-                          y={node.y - 26}
-                          width="104"
-                          height="52"
-                          rx="12"
-                          fill={isLatest ? '#EEF2FF' : '#FFFFFF'}
-                          stroke={isLatest ? '#5B3EE8' : '#CBD5E1'}
-                          strokeWidth={isLatest ? '2.5' : '1.5'}
-                        />
-                        <text
-                          x={node.x}
-                          y={node.detail ? node.y - 4 : node.y + 4}
-                          textAnchor="middle"
-                          fill="#0F172A"
-                          fontSize="11"
-                          fontWeight="700"
-                        >
-                          {node.label.slice(0, 16)}
-                        </text>
-                        {node.detail && (
-                          <text x={node.x} y={node.y + 13} textAnchor="middle" fill="#64748B" fontSize="9">
-                            {node.detail.slice(0, 18)}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </svg>
-              </div>
+            {quizChoice && (
+              <p className="lwt-quiz-feedback">
+                {quizChoice === 'a'
+                  ? 'Spot on! Working through each step builds real confidence.'
+                  : 'Good try — breaking a problem into clear steps always works best. Try option A!'}
+              </p>
             )}
-
-            {savedNotice && <div className="lwt-saved-toast">✓ {savedNotice}</div>}
-          </div>
-        </section>
-
-        {/* RIGHT: 1-ON-1 CONVERSATION */}
-        <section className="lwt-chat-pane" aria-label="1-on-1 tutor conversation">
-          <div className="lwt-chat-list">
-            {turns.map((turn, idx) => (
-              <div key={idx} className={`lwt-msg lwt-msg-${turn.role}`}>
-                <div className="lwt-msg-head">
-                  <strong>{turn.role === 'assistant' ? 'Tupan Tutor' : 'You'}</strong>
-                  {turn.role === 'assistant' && (
-                    <button
-                      type="button"
-                      className="lwt-speak-btn"
-                      onClick={() => (speaking ? stopSpeaking() : speakText(turn.content))}
-                    >
-                      {speaking ? '⏹ Stop' : '🔊 Listen'}
-                    </button>
-                  )}
-                </div>
-                <p className="lwt-msg-body">{turn.content}</p>
-              </div>
-            ))}
-            {busy && (
-              <div className="lwt-msg lwt-msg-assistant">
-                <div className="lwt-msg-head"><strong>Tupan Tutor</strong></div>
-                <p className="lwt-msg-body" style={{ color: '#64748B' }}>Writing the next step on the whiteboard…</p>
-              </div>
-            )}
-            <div ref={chatEndRef} />
           </div>
 
-          {error && <div className="lwt-error">{error}</div>}
-
-          {/* Quick lesson control chips */}
-          <div className="lwt-quick-row">
-            <button type="button" className="lwt-chip" disabled={busy} onClick={() => sendMessage(`Start a step-by-step live whiteboard lesson on "${topic}". Give a short roadmap and teach only Step 1.`)}>
-              ▶ Start Lesson
-            </button>
-            <button type="button" className="lwt-chip" disabled={busy} onClick={() => sendMessage('Got it! Please move to the next small step on the whiteboard.')}>
-              Next Step →
-            </button>
-            <button type="button" className="lwt-chip" disabled={busy} onClick={() => sendMessage('Can you give me a hint or simpler example?')}>
-              💡 Hint
-            </button>
-            <button type="button" className="lwt-chip" disabled={busy} onClick={() => sendMessage('Please give a concise recap and a short 3-question review quiz.')}>
-              ✓ Recap & Quiz
-            </button>
-          </div>
-
-          {/* Input bar */}
-          <form
-            className="lwt-input-bar"
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendMessage();
-            }}
-          >
+          <div className="lwt-summary-actions">
             <button
               type="button"
-              className={`lwt-mic-btn ${listening ? 'listening' : ''}`}
-              onClick={toggleVoiceMic}
-              title={listening ? 'Stop listening' : 'Ask aloud'}
+              className="lwt-primary-btn"
+              onClick={() => {
+                setShowSummary(false);
+                if (onContinueNext) onContinueNext();
+              }}
             >
-              {listening ? '⏹' : '🎤'}
+              Continue Learning →
             </button>
-            <input
-              type="text"
-              className="lwt-input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Answer or interrupt with any question…"
-              disabled={busy}
-            />
-            <button type="submit" className="lwt-send-btn" disabled={busy || !input.trim()}>
-              Send
+            <button
+              type="button"
+              className="lwt-secondary-btn"
+              onClick={() => {
+                setShowSummary(false);
+                setPaused(false);
+              }}
+            >
+              ↺ Retry a Question
             </button>
-          </form>
-        </section>
-      </div>
+            {onBackToCourse && (
+              <button type="button" className="lwt-secondary-btn" onClick={onBackToCourse}>
+                Return to Course
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* MAIN RESPONSIVE GRID: stacked on phones, side-by-side on desktop */
+        <div className="lwt-grid">
+          {/* LEFT: INTERACTIVE WHITEBOARD */}
+          <section className="lwt-board-pane" aria-label="Interactive whiteboard">
+            <div className="lwt-board-toolbar">
+              <span className="lwt-board-heading">{board.title}</span>
+              <div className="lwt-board-btns">
+                <button type="button" className="lwt-mini-btn" onClick={handleReplayBoard}>
+                  ↺ Replay
+                </button>
+                <button type="button" className="lwt-mini-btn" onClick={handleClearBoard}>
+                  Clear
+                </button>
+                <button type="button" className="lwt-mini-btn" onClick={handleSaveBoardNotes}>
+                  💾 Save
+                </button>
+              </div>
+            </div>
+
+            <div className="lwt-canvas">
+              <div className="lwt-steps">
+                {board.steps.slice(0, visibleStepCount).map((step, idx) => {
+                  const isActive = idx === visibleStepCount - 1;
+                  const displayText = isActive ? step.text.slice(0, typingIndex) : step.text;
+                  const stillWriting = isActive && typingIndex < step.text.length && !paused;
+                  return (
+                    <div
+                      key={`${idx}-${step.text.slice(0, 12)}`}
+                      className={`lwt-step lwt-step-${step.kind || 'note'} ${isActive ? 'active' : ''}`}
+                    >
+                      <span className="lwt-step-num">{idx + 1}</span>
+                      <span className="lwt-step-text">
+                        {displayText}
+                        {stillWriting && <span className="lwt-marker-cursor" aria-hidden="true">✏️</span>}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {board.diagram && diagramLayout.length > 0 && (
+                <div className="lwt-diagram-card">
+                  <div className="lwt-diagram-title">
+                    {board.diagram.title || (board.diagram.type === 'timeline' ? 'Timeline' : 'Concept Diagram')}
+                    <span className="lwt-diagram-stage">
+                      Step {Math.min(activeDiagramStage, diagramLayout.length)}/{diagramLayout.length}
+                    </span>
+                  </div>
+                  <svg
+                    viewBox="0 0 620 175"
+                    className="lwt-diagram-svg"
+                    role="img"
+                    aria-label={board.diagram.title || 'Live whiteboard diagram'}
+                  >
+                    <defs>
+                      <marker id="lwt-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#5B3EE8" />
+                      </marker>
+                    </defs>
+                    {(board.diagram.edges && board.diagram.edges.length > 0
+                      ? board.diagram.edges
+                      : diagramLayout.slice(0, -1).map((n, i) => ({
+                          from: n.id,
+                          to: diagramLayout[i + 1].id,
+                          label: undefined,
+                        }))
+                    ).map((edge, idx) => {
+                      const fromNode = diagramLayout.find((n) => n.id === edge.from);
+                      const toNode = diagramLayout.find((n) => n.id === edge.to);
+                      const toIdx = diagramLayout.findIndex((n) => n.id === edge.to);
+                      if (!fromNode || !toNode || toIdx >= activeDiagramStage) return null;
+                      const midX = (fromNode.x + toNode.x) / 2;
+                      const midY = (fromNode.y + toNode.y) / 2 - 10;
+                      return (
+                        <g key={`edge-${idx}`}>
+                          <line
+                            x1={fromNode.x + 36}
+                            y1={fromNode.y}
+                            x2={toNode.x - 36}
+                            y2={toNode.y}
+                            stroke="#5B3EE8"
+                            strokeWidth="2.5"
+                            markerEnd="url(#lwt-arrow)"
+                          />
+                          {edge.label && (
+                            <text x={midX} y={midY} textAnchor="middle" fill="#475569" fontSize="10" fontWeight="600">
+                              {edge.label}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                    {diagramLayout.map((node, idx) => {
+                      if (idx >= activeDiagramStage) return null;
+                      const isLatest = idx === activeDiagramStage - 1;
+                      return (
+                        <g key={node.id} className="lwt-svg-node">
+                          <rect
+                            x={node.x - 52}
+                            y={node.y - 26}
+                            width="104"
+                            height="52"
+                            rx="14"
+                            fill={isLatest ? '#F3F0FF' : '#FFFFFF'}
+                            stroke={isLatest ? '#5B3EE8' : '#CBD5E1'}
+                            strokeWidth={isLatest ? '2.5' : '1.5'}
+                          />
+                          <text
+                            x={node.x}
+                            y={node.detail ? node.y - 4 : node.y + 4}
+                            textAnchor="middle"
+                            fill="#0F172A"
+                            fontSize="11"
+                            fontWeight="700"
+                          >
+                            {node.label.slice(0, 16)}
+                          </text>
+                          {node.detail && (
+                            <text x={node.x} y={node.y + 13} textAnchor="middle" fill="#64748B" fontSize="9">
+                              {node.detail.slice(0, 18)}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              )}
+
+              {/* Live spoken caption bar */}
+              {latestTutorMessage && (
+                <div className="lwt-caption-bar" aria-live="polite">
+                  <span className="lwt-caption-dot" />
+                  <span>{paused ? 'Paused — tap Resume to continue writing.' : latestTutorMessage}</span>
+                </div>
+              )}
+
+              {/* Quick understanding check */}
+              {turns.length > 1 && !busy && (
+                <div className="lwt-check-card">
+                  <span className="lwt-check-title">Quick check: Does this step make sense?</span>
+                  <div className="lwt-check-btns">
+                    <button
+                      type="button"
+                      className={`lwt-check-btn ${checkResponse === 'yes' ? 'active' : ''}`}
+                      onClick={() => {
+                        setCheckResponse('yes');
+                        sendMessage('Yes, that makes sense! Please move to the next step.');
+                      }}
+                    >
+                      ✓ Got it
+                    </button>
+                    <button
+                      type="button"
+                      className={`lwt-check-btn ${checkResponse === 'hint' ? 'active' : ''}`}
+                      onClick={() => {
+                        setCheckResponse('hint');
+                        sendMessage('Can you give me a simpler example or hint for this step?');
+                      }}
+                    >
+                      💡 Simpler example
+                    </button>
+                    <button
+                      type="button"
+                      className={`lwt-check-btn ${checkResponse === 'recheck' ? 'active' : ''}`}
+                      onClick={() => {
+                        setCheckResponse('recheck');
+                        sendMessage('Please explain this step again slowly.');
+                      }}
+                    >
+                      ↺ Explain again
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {savedNotice && <div className="lwt-saved-toast">✓ {savedNotice}</div>}
+            </div>
+          </section>
+
+          {/* RIGHT: 1-ON-1 CONVERSATION & ASK A QUESTION */}
+          <section className="lwt-chat-pane" aria-label="1-on-1 tutor conversation">
+            <div className="lwt-chat-list">
+              {turns.map((turn, idx) => (
+                <div key={idx} className={`lwt-msg lwt-msg-${turn.role}`}>
+                  <div className="lwt-msg-head">
+                    <strong>{turn.role === 'assistant' ? 'Tupan Tutor' : 'You'}</strong>
+                    {turn.role === 'assistant' && (
+                      <button
+                        type="button"
+                        className="lwt-speak-btn"
+                        onClick={() => (speaking ? stopSpeaking() : speakText(turn.content))}
+                      >
+                        {speaking ? '⏹ Stop' : '🔊 Listen'}
+                      </button>
+                    )}
+                  </div>
+                  {turn.attachment && (
+                    <div className="lwt-attachment-pill">
+                      📎 {turn.attachment.name}
+                    </div>
+                  )}
+                  <p className="lwt-msg-body">{turn.content}</p>
+                </div>
+              ))}
+              {busy && (
+                <div className="lwt-msg lwt-msg-assistant">
+                  <div className="lwt-msg-head"><strong>Tupan Tutor</strong></div>
+                  <p className="lwt-msg-body" style={{ color: '#64748B' }}>Writing the next step on the whiteboard…</p>
+                </div>
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            {error && <div className="lwt-error">{error}</div>}
+
+            {attachedFile && (
+              <div className="lwt-pending-file">
+                <span>📎 {attachedFile.name}</span>
+                <button type="button" onClick={() => setAttachedFile(null)} aria-label="Remove attachment">
+                  ✕
+                </button>
+              </div>
+            )}
+
+            {/* Quick action chips */}
+            <div className="lwt-quick-row">
+              <button type="button" className="lwt-chip" disabled={busy} onClick={() => sendMessage(`Start a step-by-step live whiteboard lesson on "${topic}". Give a short roadmap and teach only Step 1.`)}>
+                ▶ Start Lesson
+              </button>
+              <button type="button" className="lwt-chip" disabled={busy} onClick={() => sendMessage('Got it! Please move to the next small step on the whiteboard.')}>
+                Next Step →
+              </button>
+              <button type="button" className="lwt-chip" disabled={busy} onClick={() => sendMessage('Can you give me a hint or simpler example?')}>
+                💡 Hint
+              </button>
+              <button type="button" className="lwt-chip" disabled={busy} onClick={handleEndLesson}>
+                ✓ Summary & Quiz
+              </button>
+            </div>
+
+            {/* Always-accessible Ask a Question input bar */}
+            <form
+              className="lwt-input-bar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendMessage();
+              }}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,.pdf"
+                onChange={handleFilePick}
+                style={{ display: 'none' }}
+              />
+              <button
+                type="button"
+                className="lwt-mic-btn"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Attach photo or PDF"
+                title="Attach photo or PDF"
+              >
+                📎
+              </button>
+              <button
+                type="button"
+                className={`lwt-mic-btn ${listening ? 'listening' : ''}`}
+                onClick={toggleVoiceMic}
+                aria-label={listening ? 'Stop voice input' : 'Ask aloud'}
+                title={listening ? 'Stop listening' : 'Ask aloud'}
+              >
+                {listening ? '⏹' : '🎤'}
+              </button>
+              <input
+                type="text"
+                className="lwt-input"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask a question or reply…"
+                disabled={busy}
+                aria-label="Ask your tutor a question"
+              />
+              <button type="submit" className="lwt-send-btn" disabled={busy || (!input.trim() && !attachedFile)}>
+                Ask
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

@@ -16,7 +16,7 @@ import {
   type SubjectCourse,
   type BoardName,
 } from '@/lib/course-catalog';
-import LiveWhiteboardTutor from '@/components/LiveWhiteboardTutor';
+import LiveWhiteboardTutor, { type AttachedQuestionFile } from '@/components/LiveWhiteboardTutor';
 import StudentLoginPage from '@/components/StudentLoginPage';
 import SchoolAuthModal from '@/components/SchoolAuthModal';
 import AccountSettingsModal from '@/components/AccountSettingsModal';
@@ -157,6 +157,13 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [classDropdownOpen, setClassDropdownOpen] = useState(false);
+
+  // Home "Ask your tutor" quick launch state
+  const [homeAskText, setHomeAskText] = useState('');
+  const [homeAskAttachment, setHomeAskAttachment] = useState<AttachedQuestionFile | null>(null);
+  const [liveInitialQuestion, setLiveInitialQuestion] = useState<string>('');
+  const [liveInitialAttachment, setLiveInitialAttachment] = useState<AttachedQuestionFile | null>(null);
+  const homeFileInputRef = useRef<HTMLInputElement>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
   const doubtEndRef = useRef<HTMLDivElement>(null);
@@ -1373,6 +1380,93 @@ export default function Home() {
                 </div>
               </div>
 
+              {/* Prominent "Ask your tutor" Card (Text + Voice + Photo/PDF) */}
+              <div className="ask-tutor-hero">
+                <div className="ask-tutor-hero-head">
+                  <div className="lwt-avatar" style={{ width: 42, height: 42 }} aria-hidden="true">
+                    <div className="lwt-avatar-eyes"><span /><span /></div>
+                  </div>
+                  <div>
+                    <h3>Ask your tutor anything</h3>
+                    <p>Type a doubt, speak aloud, or attach a photo or PDF for step-by-step whiteboard help.</p>
+                  </div>
+                </div>
+                {homeAskAttachment && (
+                  <div className="lwt-pending-file" style={{ margin: '0 0 8px' }}>
+                    <span>📎 {homeAskAttachment.name}</span>
+                    <button type="button" onClick={() => setHomeAskAttachment(null)} aria-label="Remove attachment">✕</button>
+                  </div>
+                )}
+                <form
+                  className="ask-tutor-bar"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const q = homeAskText.trim() || (homeAskAttachment ? `Help me solve ${homeAskAttachment.name}` : '');
+                    if (!q) return;
+                    setLiveInitialQuestion(q);
+                    setLiveInitialAttachment(homeAskAttachment);
+                    setHomeAskText('');
+                    setHomeAskAttachment(null);
+                    setView('lesson-view');
+                  }}
+                >
+                  <input
+                    ref={homeFileInputRef}
+                    type="file"
+                    accept="image/*,.pdf"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setHomeAskAttachment({
+                        name: f.name,
+                        type: f.type,
+                        previewUrl: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined,
+                      });
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="ask-tutor-icon-btn"
+                    onClick={() => homeFileInputRef.current?.click()}
+                    aria-label="Attach photo or PDF"
+                    title="Attach photo or PDF"
+                  >
+                    📎
+                  </button>
+                  <button
+                    type="button"
+                    className="ask-tutor-icon-btn"
+                    onClick={() => {
+                      const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+                      if (!SpeechRec) return;
+                      const rec = new SpeechRec();
+                      rec.lang = 'en-IN';
+                      rec.onresult = (ev: any) => {
+                        const transcript = ev.results?.[0]?.[0]?.transcript || '';
+                        if (transcript) setHomeAskText(transcript);
+                      };
+                      rec.start();
+                    }}
+                    aria-label="Speak your question"
+                    title="Speak your question"
+                  >
+                    🎤
+                  </button>
+                  <input
+                    type="text"
+                    value={homeAskText}
+                    onChange={(e) => setHomeAskText(e.target.value)}
+                    placeholder="Ask a question from any subject or language…"
+                    aria-label="Ask your tutor a question"
+                  />
+                  <button type="submit" className="ask-tutor-go-btn">
+                    Ask
+                  </button>
+                </form>
+              </div>
+
               {/* Continue Learning Hero Card (Connected to Database Record) */}
               {(() => {
                 const activeLesson = recentLessons[0];
@@ -2041,6 +2135,8 @@ export default function Home() {
                     chapter={selectedChapter}
                     topic={selectedTopic}
                     language={userProfile?.preferred_language || 'English'}
+                    initialQuestion={liveInitialQuestion || undefined}
+                    initialAttachment={liveInitialAttachment}
                     getHeaders={apiHeaders}
                     onSaveNotes={(noteText) => {
                       const noteKey = `${selectedGrade}-${selectedSubject}-${selectedChapter}-${selectedTopic}`;
@@ -2049,6 +2145,20 @@ export default function Home() {
                         [noteKey]: prev[noteKey] ? `${prev[noteKey]}\n\n${noteText}` : noteText,
                       }));
                       setPersonalNoteText((prev) => (prev ? `${prev}\n\n${noteText}` : noteText));
+                    }}
+                    onContinueNext={() => {
+                      setLiveInitialQuestion('');
+                      setLiveInitialAttachment(null);
+                      if (hasNextTopic) {
+                        setSelectedTopic(currentChapterTopics[currentTopicIndex + 1]);
+                      } else {
+                        setView('courses');
+                      }
+                    }}
+                    onBackToCourse={() => {
+                      setLiveInitialQuestion('');
+                      setLiveInitialAttachment(null);
+                      setView('courses');
                     }}
                   />
                 </div>
@@ -2822,6 +2932,40 @@ export default function Home() {
         board={selectedBoard}
         apiHeaders={apiHeaders}
       />
+      {/* Mobile Bottom Navigation Bar (Home, Study, Progress, Profile) */}
+      <nav className="tupan-mobile-bottom-nav" aria-label="Main mobile navigation">
+        <button
+          type="button"
+          className={view === 'dashboard' ? 'active' : ''}
+          onClick={() => setView('dashboard')}
+        >
+          <span className="nav-ico" aria-hidden="true">🏠</span>
+          <span>Home</span>
+        </button>
+        <button
+          type="button"
+          className={view === 'courses' || view === 'lesson-view' || view === 'tutor' ? 'active' : ''}
+          onClick={() => setView('courses')}
+        >
+          <span className="nav-ico" aria-hidden="true">📚</span>
+          <span>Study</span>
+        </button>
+        <button
+          type="button"
+          className={view === 'progress' ? 'active' : ''}
+          onClick={() => setView('progress')}
+        >
+          <span className="nav-ico" aria-hidden="true">📊</span>
+          <span>Progress</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setAccountSettingsOpen(true)}
+        >
+          <span className="nav-ico" aria-hidden="true">👤</span>
+          <span>Profile</span>
+        </button>
+      </nav>
     </div>
   );
 }

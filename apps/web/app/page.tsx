@@ -16,7 +16,7 @@ import {
   type SubjectCourse,
   type BoardName,
 } from '@/lib/course-catalog';
-import AiTeacherVideoPlayer from '@/components/AiTeacherVideoPlayer';
+import LiveWhiteboardTutor from '@/components/LiveWhiteboardTutor';
 import StudentLoginPage from '@/components/StudentLoginPage';
 import SchoolAuthModal from '@/components/SchoolAuthModal';
 import AccountSettingsModal from '@/components/AccountSettingsModal';
@@ -276,6 +276,29 @@ export default function Home() {
     if (!supabase) {
       setAuthLoading(false);
       return;
+    }
+
+    // 2. Handle ?code= OAuth redirect if landed on root URL
+    if (typeof window !== 'undefined' && window.location.search.includes('code=')) {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      if (code) {
+        supabase.auth
+          .exchangeCodeForSession(code)
+          .then(({ data }) => {
+            if (data?.session?.user) {
+              setStudent(data.session.user as Student);
+              setAuthEmail(data.session.user.email || '');
+              if (window.history?.replaceState) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+              }
+            }
+            setAuthLoading(false);
+          })
+          .catch(() => {
+            setAuthLoading(false);
+          });
+      }
     }
 
     supabase.auth
@@ -582,8 +605,27 @@ export default function Home() {
     setLessonError('');
     setVideoStatus('');
     setVideoUrl('');
-    setLessonVideo(null);
     setQuizAnswers({});
+
+    // 1. Check if video is already cached in localStorage for instant playback
+    const videoKey = `tupan_vid_${selectedBoard}_${grade}_${subject}_${chapter}_${topic.trim()}`.toLowerCase();
+    let foundLocalVideo = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const storedVid = localStorage.getItem(videoKey);
+        if (storedVid) {
+          const parsedVid = JSON.parse(storedVid);
+          if (parsedVid && parsedVid.scenes && parsedVid.scenes.length > 0) {
+            setLessonVideo(parsedVid);
+            setVideoStatus('Playing cached AI teacher lesson!');
+            foundLocalVideo = true;
+          }
+        }
+      } catch {}
+    }
+    if (!foundLocalVideo) {
+      setLessonVideo(null);
+    }
 
     try {
       const response = await fetch('/api/lessons', {
@@ -604,6 +646,37 @@ export default function Home() {
       setGeneratedLesson(lesson as GeneratedLesson);
       setLessonCached(Boolean(data.cached));
       setLessonPersisted(data.cacheEnabled !== false);
+
+      // 2. If not already found locally, check if video is cached on server without regenerating
+      if (!foundLocalVideo) {
+        fetch('/api/video', {
+          method: 'POST',
+          headers: await apiHeaders(),
+          body: JSON.stringify({
+            grade,
+            stream: selectedStream,
+            subject,
+            chapter,
+            topic: topic.trim(),
+            language: userProfile?.preferred_language || 'English',
+            board: selectedBoard,
+          }),
+        })
+          .then((vRes) => vRes.json())
+          .then((vData) => {
+            if (vData.lessonVideo) {
+              setLessonVideo(vData.lessonVideo);
+              setVideoUrl(vData.videoUrl || '');
+              setVideoStatus('Playing cached AI teacher lesson!');
+              if (typeof window !== 'undefined') {
+                try {
+                  localStorage.setItem(videoKey, JSON.stringify(vData.lessonVideo));
+                } catch {}
+              }
+            }
+          })
+          .catch(() => {});
+      }
 
       if (student) {
         const supabase = getSupabaseBrowser();
@@ -630,10 +703,27 @@ export default function Home() {
     }
   }
 
-  // Check / Create Video (Multi-Board Aware)
+  // Check / Create Video (Multi-Board Aware with Persistent Caching)
   async function checkVideoCache() {
+    const videoKey = `tupan_vid_${selectedBoard}_${selectedGrade}_${selectedSubject}_${selectedChapter}_${selectedTopic.trim()}`.toLowerCase();
+
+    // 1. Instant check in localStorage first!
+    if (typeof window !== 'undefined') {
+      try {
+        const storedVid = localStorage.getItem(videoKey);
+        if (storedVid) {
+          const parsedVid = JSON.parse(storedVid);
+          if (parsedVid && parsedVid.scenes && parsedVid.scenes.length > 0) {
+            setLessonVideo(parsedVid);
+            setVideoStatus('Playing cached AI teacher lesson!');
+            return;
+          }
+        }
+      } catch {}
+    }
+
     setVideoBusy(true);
-    setVideoStatus('Connecting to Tupan AI Video Engine with Professor Tupan…');
+    setVideoStatus('Checking for cached video lecture…');
     const body = {
       grade: selectedGrade,
       stream: selectedStream,
@@ -644,6 +734,7 @@ export default function Home() {
       board: selectedBoard,
     };
     try {
+      // 2. Check Database Cache
       let res = await fetch('/api/video', {
         method: 'POST',
         headers: await apiHeaders(),
@@ -653,9 +744,16 @@ export default function Home() {
       if (data.lessonVideo) {
         setLessonVideo(data.lessonVideo);
         setVideoUrl(data.videoUrl || '');
-        setVideoStatus(data.cached ? 'Playing cached AI teacher lesson!' : 'AI video lecture ready.');
+        setVideoStatus('Playing cached AI teacher lesson!');
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(videoKey, JSON.stringify(data.lessonVideo));
+          } catch {}
+        }
         return;
       }
+
+      // 3. Only generate if no cached video exists anywhere
       setVideoStatus('Generating pedagogical scenes, interactive diagrams & narration with Professor Tupan…');
       res = await fetch('/api/video/generate', {
         method: 'POST',
@@ -666,7 +764,12 @@ export default function Home() {
       if (data.lessonVideo) {
         setLessonVideo(data.lessonVideo);
         setVideoUrl(data.videoUrl || '');
-        setVideoStatus(data.cached ? 'Reused saved video lecture.' : 'New video lecture generated & cached for all students!');
+        setVideoStatus('New video lecture generated & cached!');
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(videoKey, JSON.stringify(data.lessonVideo));
+          } catch {}
+        }
       } else {
         setVideoStatus(data.message || data.error || 'Video rendering adapter is queued.');
       }
@@ -1929,33 +2032,25 @@ export default function Home() {
                   </div>
                 </div>
 
-                {/* AI Teacher Animated Video Lecture Section */}
-                <div style={{ marginBottom: '24px' }}>
-                  <AiTeacherVideoPlayer
-                    lessonVideo={lessonVideo}
-                    topic={selectedTopic}
+                {/* Interactive Live Whiteboard Tutor Section */}
+                <div style={{ marginBottom: '24px', width: '100%', minWidth: 0 }}>
+                  <LiveWhiteboardTutor
+                    boardName={selectedBoard}
+                    grade={selectedGrade}
                     subject={selectedSubject}
                     chapter={selectedChapter}
-                    grade={selectedGrade}
-                    videoBusy={videoBusy}
-                    onGenerateClick={checkVideoCache}
-                    onAskDoubt={(prompt) => openDoubtModal(prompt)}
+                    topic={selectedTopic}
+                    language={userProfile?.preferred_language || 'English'}
+                    getHeaders={apiHeaders}
+                    onSaveNotes={(noteText) => {
+                      const noteKey = `${selectedGrade}-${selectedSubject}-${selectedChapter}-${selectedTopic}`;
+                      setPersonalNotes((prev) => ({
+                        ...prev,
+                        [noteKey]: prev[noteKey] ? `${prev[noteKey]}\n\n${noteText}` : noteText,
+                      }));
+                      setPersonalNoteText((prev) => (prev ? `${prev}\n\n${noteText}` : noteText));
+                    }}
                   />
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px', padding: '0 8px' }}>
-                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                      {videoStatus || 'Reusable 3D AI Teacher video lecture with synchronized voice narration, chalkboard notes, and board exams PYQ check.'}
-                    </span>
-                    {!lessonVideo && (
-                      <button
-                        className="video-action-btn"
-                        onClick={checkVideoCache}
-                        disabled={videoBusy}
-                        style={{ padding: '6px 14px', fontSize: '12px' }}
-                      >
-                        {videoBusy ? 'Generating Video…' : '▶ Generate AI Video Lecture'}
-                      </button>
-                    )}
-                  </div>
                 </div>
 
                 {/* Loading / Error States */}

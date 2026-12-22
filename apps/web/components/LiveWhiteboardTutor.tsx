@@ -714,7 +714,7 @@ export default function LiveWhiteboardTutor({
                   >
                     <defs>
                       <marker id="lwt-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#5B3EE8" />
+                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#6D28D9" />
                       </marker>
                     </defs>
                     {(board.diagram.edges && board.diagram.edges.length > 0
@@ -738,7 +738,7 @@ export default function LiveWhiteboardTutor({
                             y1={fromNode.y}
                             x2={toNode.x - 36}
                             y2={toNode.y}
-                            stroke="#5B3EE8"
+                            stroke="#6D28D9"
                             strokeWidth="2.5"
                             markerEnd="url(#lwt-arrow)"
                           />
@@ -761,8 +761,8 @@ export default function LiveWhiteboardTutor({
                             width="104"
                             height="52"
                             rx="14"
-                            fill={isLatest ? '#F3F0FF' : '#FFFFFF'}
-                            stroke={isLatest ? '#5B3EE8' : '#CBD5E1'}
+                            fill={isLatest ? '#FFF7ED' : '#FFFFFF'}
+                            stroke={isLatest ? '#6D28D9' : '#E7D3C5'}
                             strokeWidth={isLatest ? '2.5' : '1.5'}
                           />
                           <text

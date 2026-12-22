@@ -15,6 +15,7 @@ import {
 import * as Speech from 'expo-speech';
 import { supabase } from '../lib/supabase';
 import { MAHARASHTRA_MOBILE_CATALOG, type BoardName } from '../lib/maharashtra-catalog';
+import { COMPUTER_MOBILE_SUBJECT, COMPUTER_MOBILE_TOPICS } from '../lib/computer-curriculum';
 
 type Message = { role: 'user' | 'assistant'; content: string; time?: string };
 type Lesson = {
@@ -102,7 +103,15 @@ const CATALOG: Record<string, SubjectItem[]> = {
   ],
 };
 
+Object.values(CATALOG).forEach((list) => list.push(COMPUTER_MOBILE_SUBJECT));
+Object.values(MAHARASHTRA_MOBILE_CATALOG).forEach((list) => {
+  if (!list.some((s) => s.subject === COMPUTER_MOBILE_SUBJECT.subject)) {
+    list.push(COMPUTER_MOBILE_SUBJECT);
+  }
+});
+
 const CHAPTER_TOPICS_MOBILE: Record<string, string[]> = {
+  ...COMPUTER_MOBILE_TOPICS,
   'Motion': ['Distance & Displacement', 'Speed & Velocity', 'Acceleration', 'Equations of Motion'],
   'Motion in a Straight Line': ['Position & Displacement', 'Average vs Instantaneous Velocity', 'Acceleration Equations', 'Relative Velocity'],
   'Laws of Motion': ['Newton\'s First Law & Inertia', 'Second Law & Momentum', 'Third Law (Action-Reaction)', 'Friction & Circular Motion'],

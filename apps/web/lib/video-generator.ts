@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { getSupabaseAdmin } from './supabase';
+import { generateAiText, hasAiProvider, stripJsonFences } from './ai-client';
 import {
   TeacherAvatar,
   DEFAULT_TEACHER,
@@ -174,6 +175,36 @@ export function buildSubjectDiagram(subject: string, topic: string, chapter: str
     };
   }
 
+  if (
+    subLower.includes('computer') ||
+    subLower.includes('information technology') ||
+    topLower.includes('python') ||
+    topLower.includes('javascript') ||
+    topLower.includes('typescript') ||
+    topLower.includes('algorithm') ||
+    topLower.includes('sql') ||
+    topLower.includes('rust') ||
+    topLower.includes('golang')
+  ) {
+    return {
+      type: 'flowchart',
+      title: `${chapter}: Code Execution & Learning Flow`,
+      caption: 'Every program progresses from input and logic design through execution, testing, and optimization.',
+      elements: [
+        { id: 'src', label: '1. Input & Syntax', sublabel: 'Write clean logic', x: 18, y: 35, type: 'box', color: '#0EA5E9' },
+        { id: 'cmp', label: '2. Parse & Compile', sublabel: 'Types & bytecode', x: 50, y: 25, type: 'box', color: '#7C3AED' },
+        { id: 'run', label: '3. Runtime / CPU', sublabel: 'Stack & Heap state', x: 82, y: 35, type: 'box', color: '#10B981' },
+        { id: 'opt', label: '4. Debug & Scale', sublabel: 'Big-O & best practices', x: 50, y: 72, type: 'box', color: '#F59E0B' },
+      ],
+      connections: [
+        { from: 'src', to: 'cmp', label: 'Source' },
+        { from: 'cmp', to: 'run', label: 'Execute' },
+        { from: 'run', to: 'opt', label: 'Verify' },
+        { from: 'opt', to: 'src', label: 'Refactor' },
+      ],
+    };
+  }
+
   // Default Concept Map for Social Science, English, Commerce
   return {
     type: 'concept_map',
@@ -208,10 +239,9 @@ export async function generateLessonScenes(params: {
   const { grade, subject, chapter, topic, language = 'English', apiKey } = params;
   const isHindi = language.toLowerCase() === 'hindi';
 
-  // 1. Try Google Gemini API for highly customized script generation
-  if (apiKey) {
+  // 1. Try OpenRouter / Gemini API for highly customized script generation
+  if (hasAiProvider() || apiKey) {
     try {
-      const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
       const prompt = `You are Professor Tupan, the lead AI Master Teacher at Tupan Zero.
 Create a structured 7-scene animated video lecture for school students.
 Target Audience: Class ${grade} (CBSE/NCERT Syllabus)
@@ -236,23 +266,14 @@ Generate a valid JSON array of exactly 7 scenes. Each scene object MUST have:
 
 Return PURE JSON only. No markdown fences.`;
 
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.3,
-            maxOutputTokens: 4000,
-          },
-        }),
+      const { text: raw } = await generateAiText({
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.3,
+        maxTokens: 4000,
       });
 
-      if (res.ok) {
-        const payload = await res.json();
-        const raw = payload.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '[]';
-        const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/, '').trim());
+      if (raw) {
+        const parsed = JSON.parse(stripJsonFences(raw || '[]'));
 
         if (Array.isArray(parsed) && parsed.length >= 5) {
           const defaultDiagram = buildSubjectDiagram(subject, topic, chapter);
@@ -528,10 +549,35 @@ export async function getOrGenerateVideoLesson(params: {
         contentVersion: '2.5',
       };
     }
+
+    // 1b. Fallback check in cached_lessons
+    const { data: fallbackLesson } = await db
+      .from('cached_lessons')
+      .select('lesson')
+      .eq('cache_key', `vid_${cacheKey}`)
+      .maybeSingle();
+
+    if (fallbackLesson?.lesson?.videoLesson?.scenes) {
+      const vLesson = fallbackLesson.lesson.videoLesson;
+      return {
+        cacheKey,
+        grade,
+        stream,
+        subject,
+        chapter,
+        topic,
+        language,
+        teacher: DEFAULT_TEACHER,
+        totalDuration: vLesson.totalDuration || 204,
+        scenes: vLesson.scenes as VideoScene[],
+        isCached: true,
+        generatedAt: new Date().toISOString(),
+        contentVersion: '2.5',
+      };
+    }
   }
 
-  // 2. Generate structured video scenes using Gemini or deterministic engine
-  const apiKey = process.env.GEMINI_API_KEY;
+  // 2. Generate structured video scenes using OpenRouter/Gemini or deterministic engine
   const scenes = await generateLessonScenes({
     grade,
     stream,
@@ -539,7 +585,6 @@ export async function getOrGenerateVideoLesson(params: {
     chapter,
     topic,
     language,
-    apiKey,
   });
 
   const totalDuration = scenes.reduce((acc, s) => acc + s.duration, 0);
@@ -563,6 +608,21 @@ export async function getOrGenerateVideoLesson(params: {
           teacher_avatar_id: DEFAULT_TEACHER.id,
           duration_seconds: totalDuration,
           scenes_data: scenes,
+        },
+        { onConflict: 'cache_key' }
+      );
+
+      // Fallback save to cached_lessons
+      await db.from('cached_lessons').upsert(
+        {
+          cache_key: `vid_${cacheKey}`,
+          grade,
+          subject,
+          chapter,
+          topic,
+          language,
+          prompt_version: '2.5',
+          lesson: { videoLesson: { scenes, totalDuration } },
         },
         { onConflict: 'cache_key' }
       );

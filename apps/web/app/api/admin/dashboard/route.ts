@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getAiProviderStatus } from '@/lib/ai-client';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireAdmin } from '@/lib/auth-helpers';
 import { COURSE_CATALOG, MAHARASHTRA_CATALOG } from '@/lib/course-catalog';
@@ -79,7 +80,7 @@ export async function GET(req: Request) {
         ],
         systemHealth: {
           database: 'Connected (Development Mode)',
-          geminiApi: process.env.GEMINI_API_KEY ? 'Active (gemini-2.5-flash)' : 'Simulated / Key Missing',
+          geminiApi: getAiProviderStatus(),
           videoStorage: 'Operational',
           uptime: '100%',
         },
@@ -163,7 +164,7 @@ export async function GET(req: Request) {
       contentReports: reports || [],
       systemHealth: {
         database: 'Connected & Secure (PostgreSQL RLS)',
-        geminiApi: process.env.GEMINI_API_KEY ? 'Active (gemini-2.5-flash)' : 'Key Missing',
+        geminiApi: getAiProviderStatus(),
         videoStorage: 'Supabase Storage Active',
         uptime: '99.98%',
       },

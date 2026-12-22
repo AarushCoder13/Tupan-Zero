@@ -1,3 +1,5 @@
+import { COMPUTER_CHAPTER_DETAILS, createComputerSubjectCourse } from './computer-curriculum';
+
 export const GRADES = [8, 9, 10, 11, 12] as const;
 export type GradeNumber = (typeof GRADES)[number];
 export type StreamName = 'Science' | 'Commerce' | 'Arts';
@@ -158,6 +160,7 @@ export const COURSE_CATALOG: Record<number, SubjectCourse[]> = {
         'संधि, समास और मुहावरे',
       ],
     },
+    createComputerSubjectCourse('CBSE / All Languages', '8'),
   ],
 
   9: [
@@ -292,6 +295,7 @@ export const COURSE_CATALOG: Record<number, SubjectCourse[]> = {
         'Digital Presentation Tools',
       ],
     },
+    createComputerSubjectCourse('CBSE / All Languages', '9'),
   ],
 
   10: [
@@ -436,6 +440,7 @@ export const COURSE_CATALOG: Record<number, SubjectCourse[]> = {
         'Web Applications and Workplace Security',
       ],
     },
+    createComputerSubjectCourse('CBSE / All Languages', '10'),
   ],
 
   11: [
@@ -764,6 +769,7 @@ export const COURSE_CATALOG: Record<number, SubjectCourse[]> = {
         'Motivation and Emotion',
       ],
     },
+    createComputerSubjectCourse('CBSE / All Languages', '11'),
   ],
 
   12: [
@@ -1096,11 +1102,13 @@ export const COURSE_CATALOG: Record<number, SubjectCourse[]> = {
         'Social Influence and Group Processes',
       ],
     },
+    createComputerSubjectCourse('CBSE / All Languages', '12'),
   ],
 };
 
 // Detailed Topics Mapping for high-yield curriculum study
 export const CHAPTER_DETAILS: Record<string, ChapterMeta> = {
+  ...COMPUTER_CHAPTER_DETAILS,
   // Class 10 Science
   'Chemical Reactions and Equations': {
     chapterNumber: 1,
@@ -1534,6 +1542,7 @@ export const MAHARASHTRA_CATALOG: Record<number, SubjectCourse[]> = {
         'धाडसी कॅप्टन राधिका मेनन',
       ],
     },
+    createComputerSubjectCourse('Maharashtra State Board / All Languages', 'ms-8'),
   ],
   9: [
     {
@@ -1637,6 +1646,7 @@ export const MAHARASHTRA_CATALOG: Record<number, SubjectCourse[]> = {
         'Exogenetic Movements',
       ],
     },
+    createComputerSubjectCourse('Maharashtra State Board / All Languages', 'ms-9'),
   ],
   10: [
     {
@@ -1755,6 +1765,7 @@ export const MAHARASHTRA_CATALOG: Record<number, SubjectCourse[]> = {
         'Climate and Natural Vegetation',
       ],
     },
+    createComputerSubjectCourse('Maharashtra State Board / All Languages', 'ms-10'),
   ],
   11: [
     {
@@ -1929,6 +1940,7 @@ export const MAHARASHTRA_CATALOG: Record<number, SubjectCourse[]> = {
         'Public Administration',
       ],
     },
+    createComputerSubjectCourse('Maharashtra State Board / All Languages', 'ms-11'),
   ],
   12: [
     {
@@ -2104,6 +2116,7 @@ export const MAHARASHTRA_CATALOG: Record<number, SubjectCourse[]> = {
         'Contemporary India: Good Governance',
       ],
     },
+    createComputerSubjectCourse('Maharashtra State Board / All Languages', 'ms-12'),
   ],
 };
 

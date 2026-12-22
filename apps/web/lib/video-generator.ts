@@ -627,13 +627,14 @@ export async function getOrGenerateVideoLesson(params: {
         { onConflict: 'cache_key' }
       );
 
+      const aiEnabled = hasAiProvider();
       // Log usage for analytics & cost optimization
       await db.from('provider_usage_logs').insert({
-        provider: apiKey ? 'gemini_2.5_flash' : 'tupan_pedagogical_engine',
+        provider: aiEnabled ? 'openrouter_or_gemini' : 'tupan_pedagogical_engine',
         action: 'generate_video_lesson',
-        tokens_used: apiKey ? 1450 : 0,
+        tokens_used: aiEnabled ? 1450 : 0,
         duration_seconds: totalDuration,
-        cost_usd: apiKey ? 0.0003 : 0.0000,
+        cost_usd: aiEnabled ? 0.0003 : 0.0000,
         metadata: { grade, subject, chapter, topic, language, sceneCount: scenes.length },
       });
     } catch {

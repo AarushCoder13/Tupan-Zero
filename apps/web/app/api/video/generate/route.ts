@@ -18,13 +18,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Please sign in to use this learning feature.' }, { status: 401 });
     }
 
-    const { grade, stream, subject, chapter, topic, language = 'English' } = await req.json();
+    const { grade, stream, subject, chapter, topic, language = 'English', board = 'CBSE' } = await req.json();
 
     if (![8, 9, 10, 11, 12].includes(Number(grade)) || !subject || !chapter || !topic) {
       return NextResponse.json({ error: 'Provide class (8–12), subject, chapter and topic.' }, { status: 400 });
     }
 
     const cacheKey = computeVideoCacheKey({
+      board,
       grade: Number(grade),
       stream,
       subject,
@@ -44,11 +45,47 @@ export async function POST(req: Request) {
 
     // 1. Check if video already exists in database cache
     if (db) {
-      const { data: cachedAsset } = await db
-        .from('video_assets')
-        .select('*')
-        .eq('cache_key', cacheKey)
-        .maybeSingle();
+      let cachedAsset: any = null;
+      try {
+        const { data, error } = await db
+          .from('video_assets')
+          .select('*')
+          .eq('cache_key', cacheKey)
+          .maybeSingle();
+        if (!error && data) cachedAsset = data;
+      } catch {}
+
+      if (!cachedAsset) {
+        try {
+          const { data: fallback } = await db
+            .from('cached_lessons')
+            .select('lesson')
+            .eq('cache_key', `vid_${cacheKey}`)
+            .maybeSingle();
+          if (fallback?.lesson?.videoLesson?.scenes) {
+            const vLesson = fallback.lesson.videoLesson;
+            return NextResponse.json({
+              cached: true,
+              videoUrl: null,
+              lessonVideo: {
+                cacheKey,
+                grade: Number(grade),
+                stream,
+                subject,
+                chapter,
+                topic,
+                language,
+                teacher: DEFAULT_TEACHER,
+                totalDuration: vLesson.totalDuration || 204,
+                scenes: vLesson.scenes,
+                isCached: true,
+                contentVersion: '2.5',
+              },
+              message: 'Found cached video lecture! Playing immediately.',
+            });
+          }
+        } catch {}
+      }
 
       if (cachedAsset && cachedAsset.scenes_data) {
         let signedUrl = null;
@@ -103,6 +140,7 @@ export async function POST(req: Request) {
 
     // 2. Generate video scenes via Tupan Video Generation Engine
     const lessonPayload = await getOrGenerateVideoLesson({
+      board,
       grade: Number(grade),
       stream,
       subject,

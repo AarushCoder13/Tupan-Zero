@@ -9,17 +9,14 @@ export const runtime = 'nodejs';
 // Returns cached educational video if present, or reports availability status
 export async function POST(req: Request) {
   try {
-    if (!(await requireStudent(req))) {
-      return NextResponse.json({ error: 'Please sign in to use this learning feature.' }, { status: 401 });
-    }
-
-    const { grade, stream, subject, chapter, topic, language = 'English' } = await req.json();
+    const { grade, stream, subject, chapter, topic, language = 'English', board = 'CBSE' } = await req.json();
 
     if (!grade || !subject || !chapter || !topic) {
       return NextResponse.json({ error: 'Provide class, subject, chapter and topic.' }, { status: 400 });
     }
 
     const cacheKey = computeVideoCacheKey({
+      board,
       grade: Number(grade),
       stream,
       subject,
@@ -47,13 +44,48 @@ export async function POST(req: Request) {
     }
 
     // 1. Check video_assets table
-    const { data: asset, error: assetError } = await db
-      .from('video_assets')
-      .select('*')
-      .eq('cache_key', cacheKey)
-      .maybeSingle();
+    let asset: any = null;
+    try {
+      const { data, error } = await db
+        .from('video_assets')
+        .select('*')
+        .eq('cache_key', cacheKey)
+        .maybeSingle();
+      if (!error && data) asset = data;
+    } catch {}
 
-    if (assetError) throw assetError;
+    if (!asset) {
+      try {
+        const { data: fallback } = await db
+          .from('cached_lessons')
+          .select('lesson')
+          .eq('cache_key', `vid_${cacheKey}`)
+          .maybeSingle();
+        if (fallback?.lesson?.videoLesson?.scenes) {
+          const vLesson = fallback.lesson.videoLesson;
+          return NextResponse.json({
+            status: 'ready',
+            cached: true,
+            videoUrl: null,
+            lessonVideo: {
+              cacheKey,
+              grade: Number(grade),
+              stream,
+              subject,
+              chapter,
+              topic,
+              language,
+              teacher: DEFAULT_TEACHER,
+              totalDuration: vLesson.totalDuration || 204,
+              scenes: vLesson.scenes,
+              isCached: true,
+              contentVersion: '2.5',
+            },
+            message: 'Found cached video lecture!',
+          });
+        }
+      } catch {}
+    }
 
     if (asset && asset.scenes_data) {
       let signedUrl = null;

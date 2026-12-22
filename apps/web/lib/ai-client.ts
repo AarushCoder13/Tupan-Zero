@@ -57,6 +57,22 @@ export function stripJsonFences(raw: string): string {
     .trim();
 }
 
+export function extractJson(raw: string): string {
+  const cleaned = stripJsonFences(raw);
+  if ((cleaned.startsWith('{') && cleaned.endsWith('}')) || (cleaned.startsWith('[') && cleaned.endsWith(']'))) {
+    return cleaned;
+  }
+  const firstObj = cleaned.indexOf('{');
+  const firstArr = cleaned.indexOf('[');
+  const start =
+    firstArr !== -1 && (firstObj === -1 || firstArr < firstObj) ? firstArr : firstObj;
+  if (start === -1) return cleaned;
+  const openChar = cleaned[start];
+  const closeChar = openChar === '[' ? ']' : '}';
+  const end = cleaned.lastIndexOf(closeChar);
+  return end > start ? cleaned.slice(start, end + 1) : cleaned;
+}
+
 async function callOpenRouter(opts: AiGenerateOptions, apiKey: string): Promise<AiGenerateResult> {
   const model = (process.env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL).trim();
   const messages = [
@@ -64,28 +80,38 @@ async function callOpenRouter(opts: AiGenerateOptions, apiKey: string): Promise<
     ...opts.messages.map((m) => ({ role: m.role, content: m.content })),
   ];
 
-  const body: Record<string, unknown> = {
-    model,
-    messages,
-    temperature: opts.temperature ?? 0.3,
-    max_tokens: opts.maxTokens ?? 2000,
+  const doFetch = async (withJsonFormat: boolean) => {
+    const body: Record<string, unknown> = {
+      model,
+      messages,
+      temperature: opts.temperature ?? 0.3,
+      max_tokens: opts.maxTokens ?? 2000,
+    };
+    if (withJsonFormat) {
+      body.response_format = { type: 'json_object' };
+    }
+
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
+        'X-Title': 'Tupan Zero',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(25000),
+    });
+    const payload = await res.json().catch(() => ({}));
+    return { res, payload };
   };
-  if (opts.jsonMode) {
-    body.response_format = { type: 'json_object' };
+
+  let { res, payload } = await doFetch(Boolean(opts.jsonMode));
+  // Some free OpenRouter models reject response_format: json_object — retry without it.
+  if (!res.ok && opts.jsonMode && (res.status === 400 || res.status === 422)) {
+    ({ res, payload } = await doFetch(false));
   }
 
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-      'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-      'X-Title': 'Tupan Zero',
-    },
-    body: JSON.stringify(body),
-  });
-
-  const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(payload?.error?.message || `OpenRouter request failed (${res.status}).`);
   }
@@ -129,6 +155,7 @@ async function callGemini(opts: AiGenerateOptions, apiKey: string): Promise<AiGe
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(25000),
     }
   );
 

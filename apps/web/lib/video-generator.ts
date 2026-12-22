@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { getSupabaseAdmin } from './supabase';
-import { generateAiText, hasAiProvider, stripJsonFences } from './ai-client';
+import { generateAiText, hasAiProvider, extractJson } from './ai-client';
 import {
   TeacherAvatar,
   DEFAULT_TEACHER,
@@ -273,7 +273,7 @@ Return PURE JSON only. No markdown fences.`;
       });
 
       if (raw) {
-        const parsed = JSON.parse(stripJsonFences(raw || '[]'));
+        const parsed = JSON.parse(extractJson(raw || '[]'));
 
         if (Array.isArray(parsed) && parsed.length >= 5) {
           const defaultDiagram = buildSubjectDiagram(subject, topic, chapter);

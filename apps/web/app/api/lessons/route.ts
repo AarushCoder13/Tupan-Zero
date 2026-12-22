@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { requireStudent } from '@/lib/require-student';
-import { generateAiText, hasAiProvider, stripJsonFences } from '@/lib/ai-client';
+import { generateAiText, hasAiProvider, extractJson } from '@/lib/ai-client';
 export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
@@ -26,18 +26,28 @@ export async function POST(req: Request) {
       try { db = getSupabaseAdmin(); } catch { db = null; }
     }
     const aiConfigured = hasAiProvider();
+    let useCache = Boolean(db);
     if (db) {
-      const { data: cached, error } = await db.from('cached_lessons').select('*').eq('cache_key', cacheKey).maybeSingle();
-      if (error) throw error;
-      if (cached) return NextResponse.json({ cached: true, lesson: cached });
+      try {
+        const { data: cached, error } = await db.from('cached_lessons').select('*').eq('cache_key', cacheKey).maybeSingle();
+        if (!error && cached) return NextResponse.json({ cached: true, lesson: cached });
+        if (error) useCache = false;
+      } catch {
+        useCache = false;
+      }
       if (!aiConfigured) return NextResponse.json({ error: 'Add OPENROUTER_API_KEY or GEMINI_API_KEY to apps/web/.env.local to generate lessons.' }, { status: 503 });
-      await db.from('generation_jobs').delete().eq('cache_key', cacheKey).in('status', ['failed', 'complete']);
-      await db.from('generation_jobs').delete().eq('cache_key', cacheKey).eq('status', 'generating').lt('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString());
-      const { error: lockError } = await db.from('generation_jobs').insert({ cache_key: cacheKey, status: 'generating' });
-      if (lockError) {
-        const { data: existing } = await db.from('cached_lessons').select('*').eq('cache_key', cacheKey).maybeSingle();
-        if (existing) return NextResponse.json({ cached: true, lesson: existing });
-        return NextResponse.json({ status: 'generating', message: 'This exact lesson is already being prepared. Retry in a few seconds.' }, { status: 202 });
+      if (useCache) {
+        try {
+          await db.from('generation_jobs').delete().eq('cache_key', cacheKey).in('status', ['failed', 'complete']);
+          await db.from('generation_jobs').delete().eq('cache_key', cacheKey).eq('status', 'generating').lt('created_at', new Date(Date.now() - 10 * 60 * 1000).toISOString());
+          const { error: lockError } = await db.from('generation_jobs').insert({ cache_key: cacheKey, status: 'generating' });
+          if (lockError) {
+            const { data: existing } = await db.from('cached_lessons').select('*').eq('cache_key', cacheKey).maybeSingle();
+            if (existing) return NextResponse.json({ cached: true, lesson: existing });
+          }
+        } catch {
+          useCache = false;
+        }
       }
     }
     if (!aiConfigured) return NextResponse.json({ error: 'Add OPENROUTER_API_KEY or GEMINI_API_KEY to apps/web/.env.local to generate lessons.' }, { status: 503 });
@@ -49,19 +59,30 @@ export async function POST(req: Request) {
         maxTokens: 3500,
         jsonMode: true,
       });
-      const lesson = JSON.parse(stripJsonFences(raw || '{}'));
-      if (db) {
-        const { data: saved, error } = await db.from('cached_lessons').upsert({ cache_key: cacheKey, grade, subject, chapter, topic, language, prompt_version: version, lesson }, { onConflict: 'cache_key' }).select('*').single();
-        if (error) throw error;
-        await db.from('generation_jobs').update({ status: 'complete' }).eq('cache_key', cacheKey);
-        return NextResponse.json({ cached: false, lesson: saved, cacheEnabled: true, provider, model });
+      const lesson = JSON.parse(extractJson(raw || '{}'));
+      if (db && useCache) {
+        try {
+          const { data: saved, error } = await db.from('cached_lessons').upsert({ cache_key: cacheKey, grade, subject, chapter, topic, language, prompt_version: version, lesson }, { onConflict: 'cache_key' }).select('*').single();
+          if (!error && saved) {
+            await db.from('generation_jobs').update({ status: 'complete' }).eq('cache_key', cacheKey);
+            return NextResponse.json({ cached: false, lesson: saved, cacheEnabled: true, provider, model });
+          }
+        } catch {}
       }
-      return NextResponse.json({ cached: false, lesson: { grade, subject, chapter, topic, language, lesson }, cacheEnabled: false, provider, model, cacheMessage: 'Configure Supabase to persist and reuse generated lessons.' });
+      return NextResponse.json({ cached: false, lesson: { grade, subject, chapter, topic, language, lesson }, cacheEnabled: false, provider, model });
     } catch (error) {
-      if (db) await db.from('generation_jobs').update({ status: 'failed' }).eq('cache_key', cacheKey);
+      if (db && useCache) {
+        try { await db.from('generation_jobs').update({ status: 'failed' }).eq('cache_key', cacheKey); } catch {}
+      }
       throw error;
     }
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Could not generate lesson.' }, { status: 500 });
+  } catch (error: any) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : typeof error?.message === 'string'
+          ? error.message
+          : 'Could not generate lesson.';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

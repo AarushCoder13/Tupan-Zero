@@ -396,6 +396,21 @@ export default function LiveWhiteboardTutor({
     setSpeaking(false);
   }
 
+  function pickBestBrowserVoice(targetLang: string): SpeechSynthesisVoice | null {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const prefix = targetLang.slice(0, 2).toLowerCase();
+    const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+    const exact = matching.filter((v) => v.lang.toLowerCase() === targetLang.toLowerCase());
+    const pool = exact.length > 0 ? exact : matching.length > 0 ? matching : voices;
+    return (
+      pool.find((v) => /natural|neural|google|enhanced|premium/i.test(v.name)) ||
+      pool.find((v) => /heera|rishi|lekha|veena|samantha|ava|aria/i.test(v.name)) ||
+      pool[0] ||
+      null
+    );
+  }
+
   function speakWithBrowserFallback(text: string) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       setSpeaking(false);
@@ -403,10 +418,13 @@ export default function LiveWhiteboardTutor({
       return;
     }
     window.speechSynthesis.cancel();
+    const targetLang = lectureLang === 'Marathi' ? 'mr-IN' : lectureLang === 'Hindi' ? 'hi-IN' : 'en-IN';
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lectureLang === 'Marathi' ? 'mr-IN' : lectureLang === 'Hindi' ? 'hi-IN' : 'en-IN';
-    utterance.rate = 0.96;
-    utterance.pitch = 1.02;
+    utterance.lang = targetLang;
+    const best = pickBestBrowserVoice(targetLang);
+    if (best) utterance.voice = best;
+    utterance.rate = 0.94;
+    utterance.pitch = 1.0;
     utterance.onstart = () => {
       setSpeaking(true);
       setAudioBlocked(false);
@@ -421,7 +439,14 @@ export default function LiveWhiteboardTutor({
 
   function speakText(text: string, fromUserTap = false) {
     if (muted || typeof window === 'undefined') return;
-    const clean = text.replace(/[*_`#]+/g, '').trim().slice(0, 750);
+    const clean = text
+      .replace(/[*_`#>~|]+/g, ' ')
+      .replace(/->|→/g, ' gives ')
+      .replace(/\be\.g\.\s*/gi, 'for example, ')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+      .slice(0, 850);
     if (!clean) return;
     setAudioBlocked(false);
 
@@ -430,7 +455,7 @@ export default function LiveWhiteboardTutor({
     }
 
     const el = audioRef.current;
-    const langCode = lectureLang === 'Hindi' ? 'hi' : lectureLang === 'Marathi' ? 'mr' : 'en';
+    const langCode = lectureLang === 'Hindi' ? 'hi' : lectureLang === 'Marathi' ? 'mr' : 'en-IN';
 
     const ttsUrl = `/api/tts?lang=${encodeURIComponent(langCode)}&text=${encodeURIComponent(clean)}`;
 

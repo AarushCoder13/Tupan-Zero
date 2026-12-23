@@ -7,8 +7,34 @@ export const dynamic = 'force-dynamic';
  * Split text into small chunks (< 180 characters) respecting sentence and phrase boundaries,
  * which is optimal for audio streaming and Google Translate TTS chunk size.
  */
-function splitTextIntoChunks(text: string, maxLen = 170): string[] {
-  const cleanText = text.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+/**
+ * Normalize text for natural, human-sounding speech (strip emojis, markdown & noisy symbols).
+ */
+function sanitizeForSpeech(text: string): string {
+  return text
+    .replace(/\[WHITEBOARD\][\s\S]*?\[\/WHITEBOARD\]/gi, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_`#>~|]+/g, ' ')
+    .replace(/->|→/g, ' gives ')
+    .replace(/\be\.g\.\s*/gi, 'for example, ')
+    .replace(/\bi\.e\.\s*/gi, 'that is, ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ')
+    .replace(/[\r\n\t]+/g, '. ')
+    .replace(/\.{2,}/g, '.')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function normalizeLangCode(raw: string | null | undefined): string {
+  const low = (raw || 'en').toLowerCase();
+  if (low.startsWith('hi')) return 'hi';
+  if (low.startsWith('mr')) return 'mr';
+  // Use Indian English accent (much warmer & clearer for school learners)
+  return 'en-IN';
+}
+
+function splitTextIntoChunks(text: string, maxLen = 185): string[] {
+  const cleanText = sanitizeForSpeech(text);
   if (!cleanText) return [];
 
   // Match sentences or clauses
@@ -81,8 +107,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const text = searchParams.get('text') || '';
-    const rawLang = (searchParams.get('lang') || 'en').toLowerCase();
-    const lang = rawLang.startsWith('hi') ? 'hi' : rawLang.startsWith('mr') ? 'mr' : 'en';
+    const lang = normalizeLangCode(searchParams.get('lang'));
 
     if (!text.trim()) {
       return new NextResponse('Missing text parameter', { status: 400 });
@@ -130,8 +155,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const text = body.text || '';
-    const rawLang = (body.lang || 'en').toLowerCase();
-    const lang = rawLang.startsWith('hi') ? 'hi' : rawLang.startsWith('mr') ? 'mr' : 'en';
+    const lang = normalizeLangCode(body.lang);
 
     if (!text.trim()) {
       return NextResponse.json({ error: 'Missing text in body' }, { status: 400 });

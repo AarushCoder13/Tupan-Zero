@@ -174,6 +174,13 @@ export default function LiveWhiteboardTutor({
   const [checkResponse, setCheckResponse] = useState<'yes' | 'hint' | 'recheck' | null>(null);
   const [quizChoice, setQuizChoice] = useState<string | null>(null);
 
+  // One-time lesson rating (persisted so it never asks again after submission)
+  const [hasRatedOnce, setHasRatedOnce] = useState<boolean>(false);
+  const [ratingStars, setRatingStars] = useState<number>(0);
+  const [ratingHover, setRatingHover] = useState<number>(0);
+  const [ratingFeedback, setRatingFeedback] = useState<string>('');
+  const [ratingJustSubmitted, setRatingJustSubmitted] = useState<boolean>(false);
+
   const [turns, setTurns] = useState<TutorTurn[]>([
     {
       role: 'assistant',
@@ -194,6 +201,16 @@ export default function LiveWhiteboardTutor({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
   const autoSentRef = useRef<string>('');
+
+  // Load one-time rating flag from localStorage
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (localStorage.getItem('tz_lesson_rating_submitted') === 'true') {
+        setHasRatedOnce(true);
+      }
+    } catch {}
+  }, []);
 
   // Reset board cleanly when topic changes
   useEffect(() => {
@@ -491,6 +508,27 @@ export default function LiveWhiteboardTutor({
     setShowSummary(true);
   }
 
+  function handleSubmitRating() {
+    if (ratingStars < 1) return;
+    try {
+      localStorage.setItem('tz_lesson_rating_submitted', 'true');
+      localStorage.setItem(
+        'tz_lesson_rating_data',
+        JSON.stringify({
+          stars: ratingStars,
+          improvement: ratingFeedback.trim(),
+          grade,
+          subject,
+          chapter,
+          topic,
+          submittedAt: new Date().toISOString(),
+        })
+      );
+    } catch {}
+    setHasRatedOnce(true);
+    setRatingJustSubmitted(true);
+  }
+
   const diagramLayout = useMemo(() => {
     const nodes = board.diagram?.nodes || [];
     const count = nodes.length;
@@ -630,6 +668,57 @@ export default function LiveWhiteboardTutor({
               </p>
             )}
           </div>
+
+          {/* One-time 5-star rating card (hidden forever after first submission) */}
+          {!hasRatedOnce && (
+            <div className="lwt-summary-card lwt-rating-card">
+              <h4>How was this lesson?</h4>
+              <p className="lwt-rating-sub">Rate your experience once — we won&apos;t ask again.</p>
+              <div className="lwt-stars-row" role="radiogroup" aria-label="Rate this lesson from 1 to 5 stars">
+                {[1, 2, 3, 4, 5].map((star) => {
+                  const filled = star <= (ratingHover || ratingStars);
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      className={`lwt-star-btn ${filled ? 'filled' : ''}`}
+                      onMouseEnter={() => setRatingHover(star)}
+                      onMouseLeave={() => setRatingHover(0)}
+                      onClick={() => setRatingStars(star)}
+                      role="radio"
+                      aria-checked={ratingStars === star}
+                      aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                    >
+                      ★
+                    </button>
+                  );
+                })}
+              </div>
+              <textarea
+                className="lwt-rating-input"
+                rows={2}
+                value={ratingFeedback}
+                onChange={(e) => setRatingFeedback(e.target.value)}
+                placeholder="What can be improved? (optional)"
+                aria-label="What can be improved (optional)"
+              />
+              <button
+                type="button"
+                className="lwt-primary-btn"
+                disabled={ratingStars < 1}
+                onClick={handleSubmitRating}
+                style={{ opacity: ratingStars < 1 ? 0.55 : 1 }}
+              >
+                Submit Rating
+              </button>
+            </div>
+          )}
+
+          {ratingJustSubmitted && (
+            <div className="lwt-rating-thanks" role="status">
+              ✓ Thank you for rating ({ratingStars}/5 ★)! We won&apos;t ask you again.
+            </div>
+          )}
 
           <div className="lwt-summary-actions">
             <button

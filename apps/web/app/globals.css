@@ -4115,3 +4115,141 @@ button {
     padding: 8px 10px !important;
   }
 }
+
+
+/* =====================================================================
+   DYNAMIC POLISHED PROFESSIONAL LAYER
+   Ambient depth, glass surfaces, crisp hierarchy, subtle live motion
+   ===================================================================== */
+@keyframes tzViewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tzGradientFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* Soft ambient warm-purple backdrop mesh (non-intrusive, crisp) */
+.tupan-app {
+  background-color: #FFFBF7;
+  background-image:
+    radial-gradient(at 8% 4%, rgba(124, 58, 237, 0.08) 0px, transparent 42%),
+    radial-gradient(at 92% 6%, rgba(249, 115, 22, 0.07) 0px, transparent 38%),
+    radial-gradient(at 80% 90%, rgba(192, 38, 211, 0.06) 0px, transparent 44%),
+    linear-gradient(180deg, #FFF8F2 0%, #FCF8FF 52%, #FFFFFF 100%);
+  background-attachment: fixed;
+}
+
+/* Smooth page/view transition */
+.view-container {
+  animation: tzViewEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Frosted sticky top header */
+.topbar-header {
+  background: rgba(255, 251, 247, 0.86) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(235, 218, 208, 0.85) !important;
+  box-shadow: 0 4px 18px rgba(109, 40, 217, 0.04);
+}
+
+/* Crisp animated gradient on primary actions */
+.ask-tutor-go-btn,
+.lwt-primary-btn,
+.lwt-send-btn,
+.resume-btn {
+  background: linear-gradient(120deg, #6D28D9, #9333EA, #C026D3, #6D28D9) !important;
+  background-size: 220% 220% !important;
+  box-shadow: 0 6px 18px rgba(109, 40, 217, 0.24);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, background-position 0.4s ease;
+}
+
+.ask-tutor-go-btn:hover,
+.lwt-primary-btn:hover,
+.lwt-send-btn:hover:not(:disabled),
+.resume-btn:hover {
+  background-position: 100% 50% !important;
+  box-shadow: 0 10px 24px rgba(109, 40, 217, 0.32);
+  transform: translateY(-1px);
+}
+
+/* Subtle live animated header band on the Live Whiteboard */
+.lwt-topbar {
+  background: linear-gradient(125deg, #4C1D95 0%, #7C3AED 45%, #B45309 100%) !important;
+  background-size: 200% 200% !important;
+  animation: tzGradientFlow 12s ease infinite;
+}
+
+/* Crisp dynamic card hover polish */
+.ask-tutor-hero,
+.continue-hero-card,
+.subject-card,
+.lesson-reading-card,
+.lwt-summary-card,
+.lwt-shell {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.2s ease;
+}
+
+.ask-tutor-hero:hover {
+  border-color: #C4B5FD;
+  box-shadow: 0 14px 32px rgba(109, 40, 217, 0.12), 0 2px 8px rgba(249, 115, 22, 0.06);
+}
+
+.ask-tutor-bar:focus-within {
+  border-color: #7C3AED;
+  box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.12);
+  background: #FFFFFF;
+}
+
+/* Active navigation pill refinement */
+.nav-item.active {
+  background: linear-gradient(135deg, #F5F0FF 0%, #FFF1E6 100%) !important;
+  color: #5B21B6 !important;
+  box-shadow: inset 0 0 0 1px #E9D5FF, 0 4px 12px rgba(109, 40, 217, 0.08);
+}
+
+.tupan-mobile-bottom-nav button.active {
+  background: linear-gradient(135deg, #F5F0FF 0%, #FFF1E6 100%) !important;
+  color: #5B21B6 !important;
+  box-shadow: inset 0 0 0 1px #E9D5FF;
+}
+
+/* Refined focus accessibility ring */
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #7C3AED;
+  outline-offset: 2px;
+}
+
+/* Animated step progress bar sheen */
+.lwt-progress-fill {
+  background: linear-gradient(90deg, #6D28D9 0%, #C026D3 50%, #F59E0B 100%) !important;
+  background-size: 200% 100% !important;
+  animation: tzGradientFlow 4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-container,
+  .lwt-topbar,
+  .lwt-progress-fill {
+    animation: none !important;
+  }
+}

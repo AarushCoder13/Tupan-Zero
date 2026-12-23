@@ -4115,3 +4115,54 @@ button {
     padding: 8px 10px !important;
   }
 }
+
+
+/* =====================================================================
+   MOBILE SAFE-AREA & NOTIFICATION BAR CLEARANCE (iOS notch & Android)
+   ===================================================================== */
+:root {
+  --safe-top: max(28px, env(safe-area-inset-top, 0px));
+  --safe-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (max-width: 959px) {
+  .topbar-header {
+    padding-top: calc(var(--safe-top) + 8px) !important;
+    padding-left: max(12px, var(--safe-left)) !important;
+    padding-right: max(12px, var(--safe-right)) !important;
+    padding-bottom: 10px !important;
+    min-height: calc(54px + var(--safe-top)) !important;
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 70 !important;
+    background: #FFFBF7 !important;
+    box-shadow: 0 2px 10px rgba(109, 40, 217, 0.08) !important;
+  }
+
+  .tupan-sidebar {
+    padding-top: calc(var(--safe-top) + 12px) !important;
+    padding-bottom: calc(var(--safe-bottom) + 12px) !important;
+    z-index: 100 !important;
+  }
+
+  .lwt-shell.lwt-fullscreen .lwt-topbar {
+    padding-top: calc(var(--safe-top) + 8px) !important;
+    padding-left: max(12px, var(--safe-left)) !important;
+    padding-right: max(12px, var(--safe-right)) !important;
+  }
+}
+
+@media all and (display-mode: standalone), (display-mode: fullscreen) {
+  .topbar-header {
+    padding-top: calc(max(36px, env(safe-area-inset-top, 0px)) + 8px) !important;
+    min-height: calc(56px + max(36px, env(safe-area-inset-top, 0px))) !important;
+  }
+  .tupan-sidebar {
+    padding-top: calc(max(36px, env(safe-area-inset-top, 0px)) + 12px) !important;
+  }
+  .lwt-shell.lwt-fullscreen .lwt-topbar {
+    padding-top: calc(max(36px, env(safe-area-inset-top, 0px)) + 8px) !important;
+  }
+}

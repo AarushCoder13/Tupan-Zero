@@ -3689,3 +3689,216 @@ button {
     display: none;
   }
 }
+
+
+/* =====================================================================
+   ELEVATED POLISH: Motion, Depth, Warm Glows & Refined Micro-Interactions
+   ===================================================================== */
+@keyframes lwtFadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lwtPulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(249, 115, 22, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
+  }
+}
+
+@keyframes lwtMarkerBob {
+  0%, 100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(6deg);
+  }
+}
+
+/* Smooth entrance for steps, diagram nodes, and messages */
+.lwt-step {
+  animation: lwtFadeSlideIn 0.28s ease-out;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.lwt-svg-node {
+  animation: lwtFadeSlideIn 0.35s ease-out;
+}
+
+.lwt-msg {
+  animation: lwtFadeSlideIn 0.24s ease-out;
+}
+
+.lwt-marker-cursor {
+  animation: lwtMarkerBob 0.55s ease-in-out infinite;
+}
+
+/* Speaking pulse ring around tutor avatar */
+.lwt-avatar-wrap {
+  border-radius: 16px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.lwt-avatar-wrap.speaking {
+  animation: lwtPulseRing 1.4s ease-out infinite;
+}
+
+/* Listening pulse ring on mic button */
+.lwt-mic-btn.listening {
+  animation: lwtPulseRing 1.2s ease-out infinite;
+}
+
+/* Synchronized writing progress bar under whiteboard toolbar */
+.lwt-progress-track {
+  width: 100%;
+  height: 4px;
+  background: #F5E8E0;
+  overflow: hidden;
+}
+
+.lwt-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6D28D9 0%, #C026D3 55%, #F59E0B 100%);
+  border-radius: 999px;
+  transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Refined buttons & tactile press feedback */
+.lwt-icon-btn,
+.lwt-mini-btn,
+.lwt-chip,
+.lwt-check-btn,
+.lwt-send-btn,
+.lwt-primary-btn,
+.lwt-secondary-btn,
+.ask-tutor-go-btn,
+.ask-tutor-icon-btn,
+.tupan-mobile-bottom-nav button {
+  transition: transform 0.14s ease, box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.lwt-icon-btn:active,
+.lwt-mini-btn:active,
+.lwt-chip:active,
+.lwt-check-btn:active,
+.lwt-send-btn:active,
+.lwt-primary-btn:active,
+.ask-tutor-go-btn:active,
+.ask-tutor-icon-btn:active {
+  transform: scale(0.96);
+}
+
+.lwt-chip:hover:not(:disabled),
+.lwt-check-btn:hover {
+  border-color: #9333EA;
+  background: #F5F0FF;
+  color: #5B21B6;
+}
+
+.lwt-primary-btn:hover,
+.lwt-send-btn:hover:not(:disabled),
+.ask-tutor-go-btn:hover {
+  box-shadow: 0 8px 20px rgba(109, 40, 217, 0.3);
+  transform: translateY(-1px);
+}
+
+.lwt-shell {
+  border: 1.5px solid #EFE0D8;
+  box-shadow: 0 14px 36px rgba(109, 40, 217, 0.1), 0 2px 8px rgba(249, 115, 22, 0.05);
+}
+
+/* Warm cohesive elevation on sidebar, subject cards, and reading cards */
+.tupan-sidebar {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFBF7 100%);
+  border-right: 1px solid #F2E4DC;
+}
+
+.dashboard-greeting {
+  background: linear-gradient(135deg, #FFFFFF 0%, #FFF6EE 60%, #F5F0FF 100%);
+  border: 1px solid #EFE0D8;
+  border-radius: 22px;
+  padding: 20px 22px;
+  margin-bottom: 18px;
+  box-shadow: 0 6px 20px rgba(109, 40, 217, 0.06);
+}
+
+.subject-card {
+  border: 1.5px solid #F2E4DC;
+  border-radius: 20px;
+  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.subject-card:hover {
+  border-color: #C4B5FD;
+  box-shadow: 0 12px 28px rgba(109, 40, 217, 0.12);
+  transform: translateY(-2px);
+}
+
+.lesson-reading-card {
+  border: 1.5px solid #F2E4DC;
+  border-radius: 22px;
+  box-shadow: 0 10px 28px rgba(109, 40, 217, 0.07);
+}
+
+/* Crisp warm custom scrollbars inside whiteboard & chat */
+.lwt-canvas::-webkit-scrollbar,
+.lwt-chat-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.lwt-canvas::-webkit-scrollbar-thumb,
+.lwt-chat-list::-webkit-scrollbar-thumb {
+  background: #DFC9BE;
+  border-radius: 999px;
+}
+
+.lwt-canvas::-webkit-scrollbar-track,
+.lwt-chat-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Extra-small phone breathing room */
+@media (max-width: 480px) {
+  .dashboard-greeting {
+    padding: 16px;
+  }
+  .ask-tutor-hero {
+    padding: 14px;
+  }
+  .lwt-topbar {
+    padding: 10px 12px;
+  }
+  .lwt-topbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .lwt-canvas {
+    padding: 12px;
+  }
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .lwt-step,
+  .lwt-svg-node,
+  .lwt-msg,
+  .lwt-marker-cursor,
+  .lwt-avatar-wrap.speaking,
+  .lwt-mic-btn.listening {
+    animation: none !important;
+  }
+}

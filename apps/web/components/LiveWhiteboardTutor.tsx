@@ -524,7 +524,9 @@ export default function LiveWhiteboardTutor({
       {/* CALM TUTOR TOP BAR */}
       <div className="lwt-topbar">
         <div className="lwt-topbar-title">
-          <TutorAvatar size={36} />
+          <div className={`lwt-avatar-wrap ${speaking ? 'speaking' : ''}`}>
+            <TutorAvatar size={38} />
+          </div>
           <div style={{ minWidth: 0 }}>
             <strong>Tupan · Live Session</strong>
             <span className="lwt-topbar-sub">
@@ -675,6 +677,23 @@ export default function LiveWhiteboardTutor({
                   💾 Save
                 </button>
               </div>
+            </div>
+
+            {/* Synchronized step progress bar */}
+            <div
+              className="lwt-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={Math.max(1, board.steps.length)}
+              aria-valuenow={visibleStepCount}
+              aria-label="Whiteboard writing progress"
+            >
+              <div
+                className="lwt-progress-fill"
+                style={{
+                  width: `${board.steps.length > 0 ? Math.min(100, (visibleStepCount / board.steps.length) * 100) : 0}%`,
+                }}
+              />
             </div>
 
             <div className="lwt-canvas">

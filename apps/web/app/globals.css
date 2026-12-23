@@ -2,44 +2,44 @@
 
 :root {
   color-scheme: light;
-  --bg: #FFFBF7;
-  --bg-subtle: #FFF4EC;
+  --bg: #FCFBFF;
+  --bg-subtle: #F3EEFF;
   --card-bg: #FFFFFF;
-  --card-border: #F2E4DC;
-  --card-border-hover: #E5CCF5;
+  --card-border: #E8E5F0;
+  --card-border-hover: #C4B5FD;
   
-  /* Rich Purple + Warm Classroom Accents */
+  /* Tupan Zero Original Identity: White, Pale Lavender & Deep Purple */
   --purple-primary: #6D28D9;
   --purple-gradient-start: #7C3AED;
-  --purple-gradient-end: #C026D3;
+  --purple-gradient-end: #5B21B6;
   --purple-hover: #5B21B6;
-  --purple-light: #F5F0FF;
-  --purple-light-border: #E3D5FF;
+  --purple-light: #F3EEFF;
+  --purple-light-border: #DDD6FE;
   --purple-text: #6D28D9;
   
-  /* Warm Secondary Accents */
-  --coral-accent: #F97316;
-  --coral-light: #FFF1E6;
+  /* Supporting Accents (restrained; blue strictly informational) */
+  --coral-accent: #6D28D9;
+  --coral-light: #F3EEFF;
   --emerald-accent: #10B981;
   --emerald-light: #ECFDF5;
   --amber-accent: #F59E0B;
   --amber-light: #FEF3C7;
-  --cyan-accent: #E11D48;
-  --cyan-light: #FFF1F2;
+  --cyan-accent: #3B82F6;
+  --cyan-light: #EFF6FF;
 
-  /* Typography Colors (warm charcoal) */
-  --text-main: #29202D;
-  --text-heading: #1F1426;
-  --text-muted: #6F5F73;
-  --text-soft: #97879C;
-  --line-divider: #F5E8E0;
+  /* Dark Charcoal & Muted Gray */
+  --text-main: #1F2033;
+  --text-heading: #181825;
+  --text-muted: #6B7280;
+  --text-soft: #9CA3AF;
+  --line-divider: #EAE6F2;
   
-  /* Soft Warm Shadows */
-  --shadow-xs: 0 1px 3px rgba(109, 40, 217, 0.05);
-  --shadow-sm: 0 4px 12px rgba(249, 115, 22, 0.06);
-  --shadow-md: 0 8px 24px rgba(109, 40, 217, 0.09);
-  --shadow-lg: 0 16px 38px rgba(109, 40, 217, 0.14);
-  --shadow-purple: 0 10px 28px rgba(109, 40, 217, 0.28);
+  /* Restrained Soft Shadows */
+  --shadow-xs: 0 1px 2px rgba(24, 24, 37, 0.04);
+  --shadow-sm: 0 3px 10px rgba(109, 40, 217, 0.05);
+  --shadow-md: 0 8px 22px rgba(109, 40, 217, 0.08);
+  --shadow-lg: 0 14px 32px rgba(109, 40, 217, 0.11);
+  --shadow-purple: 0 8px 22px rgba(109, 40, 217, 0.24);
 }
 
 * {
@@ -73,7 +73,7 @@ button {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #FFF7F0 0%, #FAF5FF 55%, #FFFFFF 100%);
+  background: #FCFBFF;
 }
 
 .tupan-shell {
@@ -2822,7 +2822,7 @@ button {
   justify-content: space-between;
   gap: 8px;
   padding: 10px 14px;
-  background: linear-gradient(135deg, #4C1D95 0%, #7C3AED 62%, #D97706 100%);
+  background: linear-gradient(135deg, #5B21B6 0%, #7C3AED 100%);
   color: #FFFFFF;
   flex-wrap: wrap;
 }
@@ -2960,8 +2960,8 @@ button {
   flex: 1;
   min-height: 220px;
   padding: 16px;
-  background-color: #FFFBF7;
-  background-image: radial-gradient(#E7D3C5 0.9px, transparent 0.9px);
+  background-color: #FFFFFF;
+  background-image: radial-gradient(#DDD6FE 0.9px, transparent 0.9px);
   background-size: 18px 18px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -3282,11 +3282,11 @@ button {
    ===================================================================== */
 .lwt-avatar {
   border-radius: 14px;
-  background: linear-gradient(135deg, #7C3AED 0%, #EC4899 65%, #F59E0B 100%);
+  background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
+  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.28);
   flex-shrink: 0;
 }
 
@@ -3563,12 +3563,12 @@ button {
 
 /* Home "Ask your tutor" card */
 .ask-tutor-hero {
-  background: linear-gradient(135deg, #FFFFFF 0%, #FFF7F0 55%, #F5F0FF 100%);
-  border: 1.5px solid #E9D5FF;
+  background: #F7F4FF;
+  border: 1px solid #E2D9F9;
   border-radius: 22px;
   padding: 18px;
   margin-bottom: 18px;
-  box-shadow: 0 8px 24px rgba(109, 40, 217, 0.1);
+  box-shadow: 0 6px 20px rgba(109, 40, 217, 0.06);
 }
 
 .ask-tutor-hero-head {
@@ -3595,8 +3595,8 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #FFFBF7;
-  border: 1.5px solid #E9D5FF;
+  background: #FFFFFF;
+  border: 1.5px solid #DDD6FE;
   border-radius: 16px;
   padding: 6px 8px;
 }
@@ -3629,7 +3629,7 @@ button {
   height: 40px;
   padding: 0 16px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #6D28D9 0%, #9333EA 100%);
+  background: #6D28D9;
   color: #FFFFFF;
   font-size: 13.5px;
   font-weight: 700;
@@ -3644,13 +3644,13 @@ button {
   right: 0;
   bottom: 0;
   z-index: 60;
-  background: rgba(255, 251, 247, 0.96);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
-  border-top: 1px solid #F2E4DC;
+  border-top: 1px solid #E8E5F0;
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
   justify-content: space-around;
   align-items: center;
-  box-shadow: 0 -6px 20px rgba(109, 40, 217, 0.08);
+  box-shadow: 0 -4px 16px rgba(24, 24, 37, 0.05);
 }
 
 .tupan-mobile-bottom-nav button {
@@ -3764,13 +3764,13 @@ button {
 .lwt-progress-track {
   width: 100%;
   height: 4px;
-  background: #F5E8E0;
+  background: #EDE6FF;
   overflow: hidden;
 }
 
 .lwt-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #6D28D9 0%, #C026D3 55%, #F59E0B 100%);
+  background: linear-gradient(90deg, #7C3AED 0%, #5B21B6 100%);
   border-radius: 999px;
   transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -3821,35 +3821,35 @@ button {
 
 /* Warm cohesive elevation on sidebar, subject cards, and reading cards */
 .tupan-sidebar {
-  background: linear-gradient(180deg, #FFFFFF 0%, #FFFBF7 100%);
-  border-right: 1px solid #F2E4DC;
+  background: #FFFFFF;
+  border-right: 1px solid #E8E5F0;
 }
 
 .dashboard-greeting {
-  background: linear-gradient(135deg, #FFFFFF 0%, #FFF6EE 60%, #F5F0FF 100%);
-  border: 1px solid #EFE0D8;
+  background: #FFFFFF;
+  border: 1px solid #E8E5F0;
   border-radius: 22px;
   padding: 20px 22px;
   margin-bottom: 18px;
-  box-shadow: 0 6px 20px rgba(109, 40, 217, 0.06);
+  box-shadow: 0 4px 16px rgba(109, 40, 217, 0.04);
 }
 
 .subject-card {
-  border: 1.5px solid #F2E4DC;
+  border: 1px solid #E8E5F0;
   border-radius: 20px;
   transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .subject-card:hover {
   border-color: #C4B5FD;
-  box-shadow: 0 12px 28px rgba(109, 40, 217, 0.12);
+  box-shadow: 0 10px 24px rgba(109, 40, 217, 0.1);
   transform: translateY(-2px);
 }
 
 .lesson-reading-card {
-  border: 1.5px solid #F2E4DC;
+  border: 1px solid #E8E5F0;
   border-radius: 22px;
-  box-shadow: 0 10px 28px rgba(109, 40, 217, 0.07);
+  box-shadow: 0 8px 24px rgba(109, 40, 217, 0.06);
 }
 
 /* Crisp warm custom scrollbars inside whiteboard & chat */
@@ -3906,8 +3906,8 @@ button {
 
 /* One-time 5-star lesson rating card */
 .lwt-rating-card {
-  background: linear-gradient(135deg, #FFFFFF 0%, #FFF7ED 55%, #F5F0FF 100%);
-  border-color: #E9D5FF;
+  background: #F7F4FF;
+  border-color: #DDD6FE;
 }
 
 .lwt-rating-sub {
@@ -4137,8 +4137,8 @@ button {
     position: sticky !important;
     top: 0 !important;
     z-index: 70 !important;
-    background: #FFFBF7 !important;
-    box-shadow: 0 2px 10px rgba(109, 40, 217, 0.08) !important;
+    background: #FFFFFF !important;
+    box-shadow: 0 2px 10px rgba(24, 24, 37, 0.05) !important;
   }
 
   .tupan-sidebar {
@@ -4165,4 +4165,14 @@ button {
   .lwt-shell.lwt-fullscreen .lwt-topbar {
     padding-top: calc(max(36px, env(safe-area-inset-top, 0px)) + 8px) !important;
   }
+}
+
+
+/* High-contrast white pill button inside purple Continue Learning card */
+.continue-hero-card .resume-btn,
+.continue-hero-card .continue-card-action {
+  background: #FFFFFF !important;
+  color: #5B21B6 !important;
+  box-shadow: 0 4px 14px rgba(24, 24, 37, 0.14) !important;
+  font-weight: 800 !important;
 }

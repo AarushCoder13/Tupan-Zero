@@ -934,8 +934,8 @@ export default function LiveWhiteboardTutor({
                             width="104"
                             height="52"
                             rx="14"
-                            fill={isLatest ? '#FFF7ED' : '#FFFFFF'}
-                            stroke={isLatest ? '#6D28D9' : '#E7D3C5'}
+                            fill={isLatest ? '#F3EEFF' : '#FFFFFF'}
+                            stroke={isLatest ? '#6D28D9' : '#DDD6FE'}
                             strokeWidth={isLatest ? '2.5' : '1.5'}
                           />
                           <text

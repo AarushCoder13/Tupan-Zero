@@ -960,14 +960,6 @@ export default function LiveWhiteboardTutor({
                 </div>
               )}
 
-              {/* Live spoken caption bar */}
-              {latestTutorMessage && (
-                <div className="lwt-caption-bar" aria-live="polite">
-                  <span className="lwt-caption-dot" />
-                  <span>{paused ? 'Paused — tap Resume to continue writing.' : latestTutorMessage}</span>
-                </div>
-              )}
-
               {/* Quick understanding check */}
               {turns.length > 1 && !busy && (
                 <div className="lwt-check-card">

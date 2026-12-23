@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { addAuraPoints, getAuraHistory, getAuraPoints, subscribeAuraUpdates, type AuraEvent } from '@/lib/aura';
+import { addAuraPoints, getAuraPoints, subscribeAuraUpdates } from '@/lib/aura';
 
 interface ChillZoneProps {
   name?: string;
   grade: number;
   board: string;
+  onOpenAuraPage?: () => void;
 }
 
 type ChillTab = 'chat' | 'xo' | 'dots' | 'mastermind';
@@ -41,12 +42,10 @@ function makeMastermindCode(): string[] {
 const DOTS_N = 3;
 const BOX_COUNT = (DOTS_N - 1) * (DOTS_N - 1);
 
-export default function ChillZone({ name = 'Student', grade, board }: ChillZoneProps) {
+export default function ChillZone({ name = 'Student', grade, board, onOpenAuraPage }: ChillZoneProps) {
   const [tab, setTab] = useState<ChillTab>('chat');
   const [aura, setAura] = useState<number>(() => getAuraPoints());
   const [toast, setToast] = useState<string>('');
-  const [showAuraPanel, setShowAuraPanel] = useState(false);
-  const [history, setHistory] = useState<AuraEvent[]>([]);
 
   // Chat state (voice INPUT only — NO voice output)
   const [chatLang, setChatLang] = useState<'auto' | 'Hinglish' | 'Hindi' | 'English' | 'Marathi'>('auto');
@@ -87,10 +86,8 @@ export default function ChillZone({ name = 'Student', grade, board }: ChillZoneP
 
   useEffect(() => {
     setAura(getAuraPoints());
-    setHistory(getAuraHistory());
     return subscribeAuraUpdates((pts, last) => {
       setAura(pts);
-      setHistory(getAuraHistory());
       if (last) {
         const sign = last.delta >= 0 ? `+${last.delta}` : `${last.delta}`;
         setToast(`${sign} Aura · ${last.reason}`);
@@ -421,7 +418,7 @@ export default function ChillZone({ name = 'Student', grade, board }: ChillZoneP
         </div>
         <button
           type="button"
-          onClick={() => setShowAuraPanel((s) => !s)}
+          onClick={() => onOpenAuraPage?.()}
           style={{
             padding: '8px 14px',
             borderRadius: '999px',
@@ -449,31 +446,6 @@ export default function ChillZone({ name = 'Student', grade, board }: ChillZoneP
           }}
         >
           {toast}
-        </div>
-      )}
-
-      {showAuraPanel && (
-        <div style={{ background: '#F7F4FF', border: '1px solid #DDD6FE', borderRadius: '18px', padding: '14px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-            <strong style={{ color: '#5B21B6', fontSize: '14px' }}>Aura Points Wallet: {aura}</strong>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#3B82F6', background: '#EFF6FF', padding: '3px 9px', borderRadius: '999px' }}>
-              Redeem rewards coming soon
-            </span>
-          </div>
-          {history.length === 0 ? (
-            <p style={{ margin: 0, fontSize: '12px', color: '#6B7280' }}>Play games or study lessons to build your Aura history.</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '140px', overflowY: 'auto' }}>
-              {history.slice(0, 8).map((ev) => (
-                <div key={ev.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#1F2033' }}>
-                  <span>{ev.reason}</span>
-                  <strong style={{ color: ev.delta >= 0 ? '#059669' : '#DC2626' }}>
-                    {ev.delta >= 0 ? `+${ev.delta}` : ev.delta}
-                  </strong>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 

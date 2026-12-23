@@ -18,6 +18,7 @@ import {
 } from '@/lib/course-catalog';
 import LiveWhiteboardTutor, { type AttachedQuestionFile } from '@/components/LiveWhiteboardTutor';
 import ChillZone from '@/components/ChillZone';
+import AuraWalletPage from '@/components/AuraWalletPage';
 import StudentOnboardingModal from '@/components/StudentOnboardingModal';
 import { addAuraPoints, getAuraPoints, subscribeAuraUpdates } from '@/lib/aura';
 import StudentLoginPage from '@/components/StudentLoginPage';
@@ -27,7 +28,7 @@ import ContentReportModal from '@/components/ContentReportModal';
 import type { VideoLessonPayload } from '@/lib/video-types';
 
 type Message = { role: 'user' | 'assistant'; content: string; time?: string };
-type View = 'dashboard' | 'courses' | 'lesson-view' | 'tutor' | 'progress' | 'chill';
+type View = 'dashboard' | 'courses' | 'lesson-view' | 'tutor' | 'progress' | 'chill' | 'aura';
 type GeneratedLesson = {
   title: string;
   learning_objectives?: string[];
@@ -1399,8 +1400,8 @@ export default function Home() {
               <button
                 type="button"
                 className="streak-pill"
-                onClick={() => setView('chill')}
-                title="Aura Points (tap to play games & earn more!)"
+                onClick={() => setView('aura')}
+                title="Open your Aura Points Wallet"
                 style={{
                   background: '#F3EEFF',
                   border: '1px solid #DDD6FE',
@@ -2592,6 +2593,16 @@ export default function Home() {
             </div>
           )}
 
+          {/* VIEW: DEDICATED AURA WALLET PAGE (Hidden from sidebar — opened ONLY by tapping Aura badge) */}
+          {view === 'aura' && (
+            <div className="view-container">
+              <AuraWalletPage
+                onBack={() => setView('dashboard')}
+                onPlayGames={() => setView('chill')}
+              />
+            </div>
+          )}
+
           {/* VIEW: CHILL ZONE & GAMES (Anime, Sports, X-O, Dot & Line, Mastermind, Aura Points) */}
           {view === 'chill' && (
             <div className="view-container">
@@ -2599,6 +2610,7 @@ export default function Home() {
                 name={userProfile?.name || student?.user_metadata?.name || 'Student'}
                 grade={selectedGrade}
                 board={selectedBoard}
+                onOpenAuraPage={() => setView('aura')}
               />
             </div>
           )}

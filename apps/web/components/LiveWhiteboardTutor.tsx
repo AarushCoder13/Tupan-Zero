@@ -202,6 +202,7 @@ export default function LiveWhiteboardTutor({
   const chatEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const autoSentRef = useRef<string>('');
   const lastPromptRef = useRef<string>('');
   const autoStartedTopicRef = useRef<string>('');
@@ -328,16 +329,27 @@ export default function LiveWhiteboardTutor({
   }, [fullscreen]);
 
   function stopSpeaking() {
+    if (audioRef.current) {
+      try {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+        audioRef.current.src = '';
+      } catch {}
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     setSpeaking(false);
   }
 
-  function speakText(text: string) {
-    if (muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  function speakWithBrowserFallback(text: string) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setSpeaking(false);
+      return;
+    }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = language.toLowerCase().includes('hindi') ? 'hi-IN' : 'en-IN';
     utterance.rate = 0.96;
     utterance.pitch = 1.02;
     utterance.onstart = () => setSpeaking(true);
@@ -346,9 +358,45 @@ export default function LiveWhiteboardTutor({
     window.speechSynthesis.speak(utterance);
   }
 
+  function speakText(text: string) {
+    if (muted || typeof window === 'undefined') return;
+    const clean = text.replace(/[*_`#]+/g, '').trim().slice(0, 900);
+    if (!clean) return;
+    stopSpeaking();
+
+    const langCode = language.toLowerCase().includes('hindi')
+      ? 'hi'
+      : language.toLowerCase().includes('marathi')
+        ? 'mr'
+        : 'en';
+
+    // Dual-engine mobile-reliable TTS: HTML5 MP3 stream first, browser speech fallback
+    const ttsUrl = `/api/tts?lang=${encodeURIComponent(langCode)}&text=${encodeURIComponent(clean)}`;
+    const audio = new Audio(ttsUrl);
+    audioRef.current = audio;
+    audio.onplay = () => setSpeaking(true);
+    audio.onended = () => setSpeaking(false);
+    audio.onerror = () => {
+      if (audioRef.current === audio) {
+        speakWithBrowserFallback(clean);
+      }
+    };
+    audio.play().catch(() => {
+      if (audioRef.current === audio) {
+        speakWithBrowserFallback(clean);
+      }
+    });
+  }
+
   function togglePause() {
     const next = !paused;
     setPaused(next);
+    if (audioRef.current) {
+      try {
+        if (next) audioRef.current.pause();
+        else if (audioRef.current.src) audioRef.current.play().catch(() => {});
+      } catch {}
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       if (next) window.speechSynthesis.pause();
       else window.speechSynthesis.resume();

@@ -41,43 +41,6 @@ export default function StudentLoginPage({
   const [preferredLanguage, setPreferredLanguage] = useState('English');
   const [parentConsent, setParentConsent] = useState(true);
 
-  // 0. Quick In-App Student Access (stays inside app without external browser redirects)
-  function handleQuickAccess(e?: React.FormEvent) {
-    if (e) e.preventDefault();
-    const guestUser = {
-      id: `student_${Date.now()}`,
-      email: email.trim() || 'student@tupan.zero',
-      user_metadata: {
-        name: name.trim() || 'Student',
-        board,
-        grade,
-        stream: grade === 11 || grade === 12 ? stream : undefined,
-        preferred_language: preferredLanguage,
-      },
-      app_metadata: { provider: 'local' },
-      aud: 'authenticated',
-      created_at: new Date().toISOString(),
-    };
-
-    try {
-      localStorage.setItem('tz_demo_student', JSON.stringify(guestUser));
-      localStorage.setItem('tupan_student_session', JSON.stringify(guestUser));
-      localStorage.setItem('tupan_selected_board', board);
-      localStorage.setItem('tupan_selected_grade', String(grade));
-      if (grade === 11 || grade === 12) {
-        localStorage.setItem('tupan_selected_stream', stream);
-      }
-    } catch {}
-
-    onSuccess(guestUser, {
-      board,
-      grade,
-      stream: grade === 11 || grade === 12 ? stream : undefined,
-      language: preferredLanguage,
-      name: name.trim() || 'Student',
-    });
-  }
-
   // 1. Google OAuth Sign-In
   async function handleGoogleLogin() {
     setError('');
@@ -436,62 +399,6 @@ export default function StudentLoginPage({
               }}
             >
               ✓ {successNotice}
-            </div>
-          )}
-
-          {/* FAST IN-APP 1-TAP LOGIN */}
-          {tab !== 'forgot' && (
-            <div
-              style={{
-                background: 'linear-gradient(135deg, rgba(124, 58, 237, 0.16) 0%, rgba(79, 70, 229, 0.1) 100%)',
-                border: '1px solid rgba(139, 92, 246, 0.35)',
-                borderRadius: '16px',
-                padding: '16px',
-                marginBottom: '16px',
-                textAlign: 'center',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  color: '#DDD6FE',
-                  marginBottom: '4px',
-                }}
-              >
-                <span>📱</span>
-                <span>OPENING FROM APP OR MOBILE?</span>
-              </div>
-              <p style={{ fontSize: '12px', color: '#94A3B8', margin: '0 0 12px', lineHeight: 1.4 }}>
-                Stay inside the app! 1-tap instant student access with zero browser redirects.
-              </p>
-              <button
-                type="button"
-                onClick={() => handleQuickAccess()}
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%)',
-                  color: '#FFFFFF',
-                  fontSize: '14px',
-                  fontWeight: 800,
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 14px rgba(124, 58, 237, 0.4)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                }}
-              >
-                <span>⚡</span>
-                <span>Instant 1-Tap Student Access</span>
-              </button>
             </div>
           )}
 

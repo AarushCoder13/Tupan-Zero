@@ -17,6 +17,9 @@ import {
   type BoardName,
 } from '@/lib/course-catalog';
 import LiveWhiteboardTutor, { type AttachedQuestionFile } from '@/components/LiveWhiteboardTutor';
+import ChillZone from '@/components/ChillZone';
+import StudentOnboardingModal from '@/components/StudentOnboardingModal';
+import { addAuraPoints, getAuraPoints, subscribeAuraUpdates } from '@/lib/aura';
 import StudentLoginPage from '@/components/StudentLoginPage';
 import SchoolAuthModal from '@/components/SchoolAuthModal';
 import AccountSettingsModal from '@/components/AccountSettingsModal';
@@ -24,7 +27,7 @@ import ContentReportModal from '@/components/ContentReportModal';
 import type { VideoLessonPayload } from '@/lib/video-types';
 
 type Message = { role: 'user' | 'assistant'; content: string; time?: string };
-type View = 'dashboard' | 'courses' | 'lesson-view' | 'tutor' | 'progress';
+type View = 'dashboard' | 'courses' | 'lesson-view' | 'tutor' | 'progress' | 'chill';
 type GeneratedLesson = {
   title: string;
   learning_objectives?: string[];
@@ -165,6 +168,10 @@ export default function Home() {
   const [liveInitialAttachment, setLiveInitialAttachment] = useState<AttachedQuestionFile | null>(null);
   const homeFileInputRef = useRef<HTMLInputElement>(null);
 
+  // Aura points & post-login onboarding state
+  const [auraPoints, setAuraPoints] = useState<number>(50);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+
   const endRef = useRef<HTMLDivElement>(null);
   const doubtEndRef = useRef<HTMLDivElement>(null);
 
@@ -276,6 +283,32 @@ export default function Home() {
     const heartbeat = setInterval(() => sendEvent('heartbeat', 60), 60000);
     return () => clearInterval(heartbeat);
   }, [view, selectedSubject, selectedChapter, selectedTopic, selectedGrade, selectedBoard, student?.id, student?.email, userProfile?.name]);
+
+  // Sync Aura points across header, study lessons & games
+  useEffect(() => {
+    setAuraPoints(getAuraPoints());
+    return subscribeAuraUpdates((pts) => setAuraPoints(pts));
+  }, []);
+
+  // Show Name / Std / Board onboarding right after first login
+  useEffect(() => {
+    if (!student || typeof window === 'undefined') return;
+    try {
+      const done = localStorage.getItem(`tz_onboarding_done_${student.id}`);
+      if (done !== 'true') {
+        setOnboardingOpen(true);
+      } else {
+        const saved = localStorage.getItem(`tz_student_prefs_${student.id}`);
+        if (saved) {
+          const prefs = JSON.parse(saved);
+          if (prefs.board) setSelectedBoard(prefs.board as BoardName);
+          if (prefs.grade) setSelectedGrade(Number(prefs.grade));
+          if (prefs.stream) setSelectedStream(prefs.stream as StreamName);
+          if (prefs.name) setUserProfile((prev) => ({ ...prev, name: prefs.name, board: prefs.board, grade: prefs.grade, stream: prefs.stream }));
+        }
+      }
+    } catch {}
+  }, [student?.id]);
 
   // Global Keyboard Shortcut for Search (Ctrl+K or Cmd+K)
   useEffect(() => {
@@ -839,6 +872,9 @@ export default function Home() {
 
   // Mark Lesson Completed (Multi-Board Aware)
   async function markLessonComplete() {
+    if (typeof window !== 'undefined') {
+      addAuraPoints(30, `Completed: ${selectedTopic}`);
+    }
     if (!student) {
       setAuthOpen(true);
       setAuthError('Sign in to track and save completed lessons on your dashboard.');
@@ -1153,6 +1189,18 @@ export default function Home() {
             </button>
 
             <button
+              className={`nav-item ${view === 'chill' ? 'active' : ''}`}
+              onClick={() => {
+                setView('chill');
+                setMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-item-icon">🎮</span>
+              <span>Chill &amp; Games</span>
+              <span className="nav-badge-pill">AURA</span>
+            </button>
+
+            <button
               className={`nav-item ${view === 'progress' ? 'active' : ''}`}
               onClick={() => {
                 setView('progress');
@@ -1348,6 +1396,22 @@ export default function Home() {
             </button>
 
             <div className="topbar-right">
+              <button
+                type="button"
+                className="streak-pill"
+                onClick={() => setView('chill')}
+                title="Aura Points (tap to play games & earn more!)"
+                style={{
+                  background: '#F3EEFF',
+                  border: '1px solid #DDD6FE',
+                  color: '#5B21B6',
+                  cursor: 'pointer',
+                }}
+              >
+                <span className="streak-icon">✨</span>
+                <span>{auraPoints} Aura</span>
+              </button>
+
               <div className="streak-pill">
                 <span className="streak-icon">🔥</span>
                 <span>3 Days Streak</span>
@@ -2528,6 +2592,17 @@ export default function Home() {
             </div>
           )}
 
+          {/* VIEW: CHILL ZONE & GAMES (Anime, Sports, X-O, Dot & Line, Mastermind, Aura Points) */}
+          {view === 'chill' && (
+            <div className="view-container">
+              <ChillZone
+                name={userProfile?.name || student?.user_metadata?.name || 'Student'}
+                grade={selectedGrade}
+                board={selectedBoard}
+              />
+            </div>
+          )}
+
           {/* VIEW: STUDENT PROGRESS & ANALYTICS */}
           {view === 'progress' && (
             <div className="view-container">
@@ -2822,7 +2897,35 @@ export default function Home() {
         board={selectedBoard}
         apiHeaders={apiHeaders}
       />
-      {/* Mobile Bottom Navigation Bar (Home, Study, Progress, Profile) */}
+      {/* Post-login Name / Standard / Board Onboarding Modal */}
+      <StudentOnboardingModal
+        isOpen={onboardingOpen}
+        initialName={userProfile?.name || student?.user_metadata?.name || ''}
+        initialGrade={selectedGrade}
+        initialBoard={selectedBoard}
+        initialStream={selectedStream}
+        onComplete={(profile) => {
+          setSelectedGrade(profile.grade);
+          setSelectedBoard(profile.board);
+          if (profile.stream) setSelectedStream(profile.stream);
+          setUserProfile((prev) => ({
+            ...prev,
+            name: profile.name,
+            grade: profile.grade,
+            board: profile.board,
+            stream: profile.stream,
+          }));
+          if (student && typeof window !== 'undefined') {
+            try {
+              localStorage.setItem(`tz_onboarding_done_${student.id}`, 'true');
+              localStorage.setItem(`tz_student_prefs_${student.id}`, JSON.stringify(profile));
+            } catch {}
+          }
+          setOnboardingOpen(false);
+        }}
+      />
+
+      {/* Mobile Bottom Navigation Bar (Home, Study, Chill, Progress, Profile) */}
       <nav className="tupan-mobile-bottom-nav" aria-label="Main mobile navigation">
         <button
           type="button"
@@ -2839,6 +2942,14 @@ export default function Home() {
         >
           <span className="nav-ico" aria-hidden="true">📚</span>
           <span>Study</span>
+        </button>
+        <button
+          type="button"
+          className={view === 'chill' ? 'active' : ''}
+          onClick={() => setView('chill')}
+        >
+          <span className="nav-ico" aria-hidden="true">🎮</span>
+          <span>Chill</span>
         </button>
         <button
           type="button"

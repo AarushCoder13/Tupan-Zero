@@ -55,6 +55,7 @@ interface LiveWhiteboardTutorProps {
   language?: string;
   initialQuestion?: string;
   initialAttachment?: AttachedQuestionFile | null;
+  autoStart?: boolean;
   getHeaders: () => Promise<Record<string, string>>;
   onSaveNotes?: (noteText: string) => void;
   onContinueNext?: () => void;
@@ -158,6 +159,7 @@ export default function LiveWhiteboardTutor({
   language = 'English',
   initialQuestion,
   initialAttachment,
+  autoStart = false,
   getHeaders,
   onSaveNotes,
   onContinueNext,
@@ -201,6 +203,8 @@ export default function LiveWhiteboardTutor({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
   const autoSentRef = useRef<string>('');
+  const lastPromptRef = useRef<string>('');
+  const autoStartedTopicRef = useRef<string>('');
 
   // Load one-time rating flag from localStorage
   useEffect(() => {
@@ -245,6 +249,18 @@ export default function LiveWhiteboardTutor({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion]);
+
+  // Auto-generate a tailored step-by-step live whiteboard lecture when opening a topic
+  useEffect(() => {
+    if (!autoStart || initialQuestion) return;
+    const topicSig = `${grade}|${subject}|${chapter}|${topic}`;
+    if (autoStartedTopicRef.current === topicSig) return;
+    autoStartedTopicRef.current = topicSig;
+    sendMessage(
+      `Start a step-by-step live whiteboard lecture on "${topic}" (${subject}, Class ${grade}). Give a brief 3-bullet roadmap and teach Step 1 with clear working on the whiteboard.`
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, grade, subject, chapter, topic, initialQuestion]);
 
   // Synchronized marker writing animation (respects Pause)
   useEffect(() => {
@@ -392,6 +408,7 @@ export default function LiveWhiteboardTutor({
     const prompt = baseText || (file ? `Please help me solve the attached file: ${file.name}` : '');
     if (!prompt || busy) return;
 
+    lastPromptRef.current = prompt;
     setError('');
     setInput('');
     setCheckResponse(null);
@@ -980,7 +997,18 @@ export default function LiveWhiteboardTutor({
               <div ref={chatEndRef} />
             </div>
 
-            {error && <div className="lwt-error">{error}</div>}
+            {error && (
+              <div className="lwt-error" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <span>{error}</span>
+                <button
+                  type="button"
+                  className="lwt-mini-btn"
+                  onClick={() => sendMessage(lastPromptRef.current || `Teach me about "${topic}" step by step.`)}
+                >
+                  ↺ Retry
+                </button>
+              </div>
+            )}
 
             {attachedFile && (
               <div className="lwt-pending-file">

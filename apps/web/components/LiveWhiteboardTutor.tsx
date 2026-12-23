@@ -175,6 +175,10 @@ export default function LiveWhiteboardTutor({
   const [showSummary, setShowSummary] = useState(false);
   const [checkResponse, setCheckResponse] = useState<'yes' | 'hint' | 'recheck' | null>(null);
   const [quizChoice, setQuizChoice] = useState<string | null>(null);
+  const [lectureLang, setLectureLang] = useState<'English' | 'Hindi' | 'Marathi'>(() => {
+    const low = language.toLowerCase();
+    return low.includes('marathi') ? 'Marathi' : low.includes('hindi') ? 'Hindi' : 'English';
+  });
 
   // One-time lesson rating (persisted so it never asks again after submission)
   const [hasRatedOnce, setHasRatedOnce] = useState<boolean>(false);
@@ -208,6 +212,30 @@ export default function LiveWhiteboardTutor({
   const autoSentRef = useRef<string>('');
   const lastPromptRef = useRef<string>('');
   const autoStartedTopicRef = useRef<string>('');
+
+  // Load saved lecture language preference (English / Hindi / Marathi)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem('tz_lecture_language');
+      if (saved === 'English' || saved === 'Hindi' || saved === 'Marathi') {
+        setLectureLang(saved);
+      }
+    } catch {}
+  }, []);
+
+  function handleSelectLanguage(next: 'English' | 'Hindi' | 'Marathi') {
+    setLectureLang(next);
+    try {
+      localStorage.setItem('tz_lecture_language', next);
+    } catch {}
+    stopSpeaking();
+    sendMessage(
+      `Please continue teaching "${topic}" in ${next} on the whiteboard (rewrite the current step clearly in ${next}).`,
+      null,
+      next
+    );
+  }
 
   // Load one-time rating flag from localStorage
   useEffect(() => {
@@ -376,7 +404,7 @@ export default function LiveWhiteboardTutor({
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language.toLowerCase().includes('hindi') ? 'hi-IN' : 'en-IN';
+    utterance.lang = lectureLang === 'Marathi' ? 'mr-IN' : lectureLang === 'Hindi' ? 'hi-IN' : 'en-IN';
     utterance.rate = 0.96;
     utterance.pitch = 1.02;
     utterance.onstart = () => {
@@ -402,11 +430,7 @@ export default function LiveWhiteboardTutor({
     }
 
     const el = audioRef.current;
-    const langCode = language.toLowerCase().includes('hindi')
-      ? 'hi'
-      : language.toLowerCase().includes('marathi')
-        ? 'mr'
-        : 'en';
+    const langCode = lectureLang === 'Hindi' ? 'hi' : lectureLang === 'Marathi' ? 'mr' : 'en';
 
     const ttsUrl = `/api/tts?lang=${encodeURIComponent(langCode)}&text=${encodeURIComponent(clean)}`;
 
@@ -481,7 +505,7 @@ export default function LiveWhiteboardTutor({
 
     stopSpeaking();
     const rec = new SpeechRec();
-    rec.lang = language.toLowerCase().includes('hindi') ? 'hi-IN' : 'en-IN';
+    rec.lang = lectureLang === 'Marathi' ? 'mr-IN' : lectureLang === 'Hindi' ? 'hi-IN' : 'en-IN';
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     rec.onresult = (event: any) => {
@@ -506,8 +530,13 @@ export default function LiveWhiteboardTutor({
     e.target.value = '';
   }
 
-  async function sendMessage(textToSend?: string, fileOverride?: AttachedQuestionFile | null) {
+  async function sendMessage(
+    textToSend?: string,
+    fileOverride?: AttachedQuestionFile | null,
+    langOverride?: 'English' | 'Hindi' | 'Marathi'
+  ) {
     const file = fileOverride !== undefined ? fileOverride : attachedFile;
+    const activeLang = langOverride || lectureLang;
     const baseText = (textToSend ?? input).trim();
     const prompt = baseText || (file ? `Please help me solve the attached file: ${file.name}` : '');
     if (!prompt || busy) return;
@@ -541,7 +570,7 @@ export default function LiveWhiteboardTutor({
           subject,
           chapter,
           topic,
-          language,
+          language: activeLang,
           question: contextualQuestion,
           history: turns.slice(-8).map((t) => ({ role: t.role, text: t.content })),
         }),
@@ -879,7 +908,27 @@ export default function LiveWhiteboardTutor({
           <section className="lwt-board-pane" aria-label="Interactive whiteboard">
             <div className="lwt-board-toolbar">
               <span className="lwt-board-heading">{board.title}</span>
-              <div className="lwt-board-btns">
+              <div className="lwt-board-btns" style={{ flexWrap: 'wrap' }}>
+                {([
+                  { id: 'English', label: 'EN' },
+                  { id: 'Hindi', label: 'हिंदी' },
+                  { id: 'Marathi', label: 'मराठी' },
+                ] as const).map((lng) => (
+                  <button
+                    key={lng.id}
+                    type="button"
+                    className="lwt-mini-btn"
+                    onClick={() => handleSelectLanguage(lng.id)}
+                    aria-pressed={lectureLang === lng.id}
+                    style={{
+                      background: lectureLang === lng.id ? '#6D28D9' : '#F3EEFF',
+                      color: lectureLang === lng.id ? '#FFFFFF' : '#5B21B6',
+                      borderColor: lectureLang === lng.id ? '#6D28D9' : '#DDD6FE',
+                    }}
+                  >
+                    {lng.label}
+                  </button>
+                ))}
                 <button type="button" className="lwt-mini-btn" onClick={handleReplayBoard}>
                   ↺ Replay
                 </button>

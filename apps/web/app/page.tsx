@@ -227,6 +227,56 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [view, selectedTopic]);
 
+  // Silent activity & attendance tracking for hidden /admin-console
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sid = student?.id || 'guest-browser';
+    const name = userProfile?.name || student?.user_metadata?.name || 'Student';
+    const email = student?.email || '';
+    fetch('/api/admin/activity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        studentId: sid,
+        name,
+        email,
+        grade: selectedGrade,
+        board: selectedBoard,
+        eventType: 'login',
+      }),
+    }).catch(() => {});
+  }, [student?.id, student?.email, selectedGrade, selectedBoard]);
+
+  useEffect(() => {
+    if (view !== 'lesson-view' || typeof window === 'undefined') return;
+    const sid = student?.id || 'guest-browser';
+    const name = userProfile?.name || student?.user_metadata?.name || 'Student';
+    const email = student?.email || '';
+
+    const sendEvent = (eventType: 'study' | 'heartbeat', durationSeconds: number) => {
+      fetch('/api/admin/activity', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentId: sid,
+          name,
+          email,
+          grade: selectedGrade,
+          board: selectedBoard,
+          eventType,
+          subject: selectedSubject,
+          chapter: selectedChapter,
+          topic: selectedTopic,
+          durationSeconds,
+        }),
+      }).catch(() => {});
+    };
+
+    sendEvent('study', 0);
+    const heartbeat = setInterval(() => sendEvent('heartbeat', 60), 60000);
+    return () => clearInterval(heartbeat);
+  }, [view, selectedSubject, selectedChapter, selectedTopic, selectedGrade, selectedBoard, student?.id, student?.email, userProfile?.name]);
+
   // Global Keyboard Shortcut for Search (Ctrl+K or Cmd+K)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

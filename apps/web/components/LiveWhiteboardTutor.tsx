@@ -196,6 +196,7 @@ export default function LiveWhiteboardTutor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [speaking, setSpeaking] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [listening, setListening] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
 
@@ -203,6 +204,7 @@ export default function LiveWhiteboardTutor({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUnlockedRef = useRef<boolean>(false);
   const autoSentRef = useRef<string>('');
   const lastPromptRef = useRef<string>('');
   const autoStartedTopicRef = useRef<string>('');
@@ -328,12 +330,36 @@ export default function LiveWhiteboardTutor({
     };
   }, [fullscreen]);
 
+  // Unlock HTML5 audio inside the user's tap gesture so iOS/Android allow async playback
+  function unlockMobileAudio() {
+    if (audioUnlockedRef.current || typeof window === 'undefined') return;
+    const el = audioRef.current;
+    if (!el) return;
+    try {
+      el.muted = true;
+      el.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          el.pause();
+          el.muted = false;
+          el.currentTime = 0;
+          audioUnlockedRef.current = true;
+        }).catch(() => {
+          el.muted = false;
+        });
+      }
+    } catch {
+      el.muted = false;
+    }
+  }
+
   function stopSpeaking() {
-    if (audioRef.current) {
+    const el = audioRef.current;
+    if (el) {
       try {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
-        audioRef.current.src = '';
+        el.pause();
+        el.currentTime = 0;
       } catch {}
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -345,6 +371,7 @@ export default function LiveWhiteboardTutor({
   function speakWithBrowserFallback(text: string) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       setSpeaking(false);
+      setAudioBlocked(true);
       return;
     }
     window.speechSynthesis.cancel();
@@ -352,40 +379,69 @@ export default function LiveWhiteboardTutor({
     utterance.lang = language.toLowerCase().includes('hindi') ? 'hi-IN' : 'en-IN';
     utterance.rate = 0.96;
     utterance.pitch = 1.02;
-    utterance.onstart = () => setSpeaking(true);
+    utterance.onstart = () => {
+      setSpeaking(true);
+      setAudioBlocked(false);
+    };
     utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
+    utterance.onerror = () => {
+      setSpeaking(false);
+      setAudioBlocked(true);
+    };
     window.speechSynthesis.speak(utterance);
   }
 
-  function speakText(text: string) {
+  function speakText(text: string, fromUserTap = false) {
     if (muted || typeof window === 'undefined') return;
-    const clean = text.replace(/[*_`#]+/g, '').trim().slice(0, 900);
+    const clean = text.replace(/[*_`#]+/g, '').trim().slice(0, 750);
     if (!clean) return;
-    stopSpeaking();
+    setAudioBlocked(false);
 
+    if (fromUserTap) {
+      audioUnlockedRef.current = true;
+    }
+
+    const el = audioRef.current;
     const langCode = language.toLowerCase().includes('hindi')
       ? 'hi'
       : language.toLowerCase().includes('marathi')
         ? 'mr'
         : 'en';
 
-    // Dual-engine mobile-reliable TTS: HTML5 MP3 stream first, browser speech fallback
     const ttsUrl = `/api/tts?lang=${encodeURIComponent(langCode)}&text=${encodeURIComponent(clean)}`;
-    const audio = new Audio(ttsUrl);
-    audioRef.current = audio;
-    audio.onplay = () => setSpeaking(true);
-    audio.onended = () => setSpeaking(false);
-    audio.onerror = () => {
-      if (audioRef.current === audio) {
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    if (el) {
+      try {
+        el.muted = false;
+        el.volume = 1;
+        el.pause();
+        el.src = ttsUrl;
+        el.load();
+        el.onplaying = () => {
+          setSpeaking(true);
+          setAudioBlocked(false);
+        };
+        el.onended = () => setSpeaking(false);
+        el.onerror = () => speakWithBrowserFallback(clean);
+        const playPromise = el.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            setSpeaking(false);
+            setAudioBlocked(true);
+          });
+        }
+        return;
+      } catch {
         speakWithBrowserFallback(clean);
+        return;
       }
-    };
-    audio.play().catch(() => {
-      if (audioRef.current === audio) {
-        speakWithBrowserFallback(clean);
-      }
-    });
+    }
+
+    speakWithBrowserFallback(clean);
   }
 
   function togglePause() {
@@ -457,6 +513,7 @@ export default function LiveWhiteboardTutor({
     if (!prompt || busy) return;
 
     lastPromptRef.current = prompt;
+    unlockMobileAudio();
     setError('');
     setInput('');
     setCheckResponse(null);
@@ -624,6 +681,8 @@ export default function LiveWhiteboardTutor({
 
   return (
     <div className={`lwt-shell ${fullscreen ? 'lwt-fullscreen' : ''}`}>
+      {/* Persistent mobile-safe HTML5 audio element (unlocked on first user tap) */}
+      <audio ref={audioRef} playsInline preload="none" style={{ display: 'none' }} />
       {/* CALM TUTOR TOP BAR */}
       <div className="lwt-topbar">
         <div className="lwt-topbar-title">
@@ -1014,7 +1073,7 @@ export default function LiveWhiteboardTutor({
                       <button
                         type="button"
                         className="lwt-speak-btn"
-                        onClick={() => (speaking ? stopSpeaking() : speakText(turn.content))}
+                        onClick={() => (speaking ? stopSpeaking() : speakText(turn.content, true))}
                       >
                         {speaking ? '⏹ Stop' : '🔊 Listen'}
                       </button>
@@ -1036,6 +1095,17 @@ export default function LiveWhiteboardTutor({
               )}
               <div ref={chatEndRef} />
             </div>
+
+            {audioBlocked && latestTutorMessage && !muted && (
+              <button
+                type="button"
+                className="lwt-chip"
+                style={{ margin: '0 12px 8px', alignSelf: 'flex-start' }}
+                onClick={() => speakText(latestTutorMessage, true)}
+              >
+                🔊 Tap to hear Tupan
+              </button>
+            )}
 
             {error && (
               <div className="lwt-error" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>

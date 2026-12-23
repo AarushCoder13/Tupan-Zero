@@ -81,7 +81,8 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const text = searchParams.get('text') || '';
-    const lang = (searchParams.get('lang') || 'en').toLowerCase().startsWith('hi') ? 'hi' : 'en';
+    const rawLang = (searchParams.get('lang') || 'en').toLowerCase();
+    const lang = rawLang.startsWith('hi') ? 'hi' : rawLang.startsWith('mr') ? 'mr' : 'en';
 
     if (!text.trim()) {
       return new NextResponse('Missing text parameter', { status: 400 });
@@ -129,7 +130,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const text = body.text || '';
-    const lang = (body.lang || 'en').toLowerCase().startsWith('hi') ? 'hi' : 'en';
+    const rawLang = (body.lang || 'en').toLowerCase();
+    const lang = rawLang.startsWith('hi') ? 'hi' : rawLang.startsWith('mr') ? 'mr' : 'en';
 
     if (!text.trim()) {
       return NextResponse.json({ error: 'Missing text in body' }, { status: 400 });
